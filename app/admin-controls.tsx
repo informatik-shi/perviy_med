@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 type Lang = "ru" | "en";
 const paths = {
+  history: "M3 11a9 9 0 1 1 2.4 7M3 5v6h6M12 7v5l3 2",
   admin: "M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2 M13 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3.5 3.5 0 0 1 0 6.5 M18 15a4 4 0 0 1 3 4v2",
   profile: "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Zm0 0v6h6M8 13h8m-8 4h6",
   medicine: "M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z",
@@ -23,6 +24,7 @@ export function Icon({ name }: { name: keyof typeof paths }) {
 
 const sections = [
   ["admin", "Студенты", "Students", "Таблица студентов", "Student table"],
+  ["history", "История", "History", "История", "History"],
   ["profile", "Анкеты", "Forms", "Анкета", "Questionnaire"],
   ["medicine", "Медицина", "Health", "Медицина", "Healthcare"],
   ["messages", "Чаты", "Chats", "Сообщения", "Messages"],
@@ -30,14 +32,14 @@ const sections = [
 ] as const;
 type StaffView = typeof sections[number][0];
 
-export function StaffNavigation({ lang, view, readOnly, unread, navigate }: {
-  lang: Lang; view: string; readOnly: boolean; unread: number; navigate: (next: StaffView) => void;
+export function StaffNavigation({ lang, view, readOnly, unread, updates, navigate }: {
+  lang: Lang; view: string; readOnly: boolean; unread: number; updates: number; navigate: (next: StaffView) => void;
 }) {
-  const active = sections.find(([key]) => key === view && !(readOnly && key === "medicine"))?.[0] ?? "admin";
+  const active = sections.find(([key]) => key === view && !(readOnly && (key === "medicine" || key === "history")))?.[0] ?? "admin";
   return sections.map(([key, shortRu, shortEn, ru, en]) => {
-    if (key === "medicine" && readOnly) return null;
+    if ((key === "medicine" || key === "history") && readOnly) return null;
     const caption = lang === "ru" ? ru : en;
-    const count = key === "messages" ? unread : 0;
+    const count = key === "messages" ? unread : key === "history" ? updates : 0;
     return <button key={key} type="button" className={active === key ? "nav-item active" : "nav-item"}
       onClick={() => navigate(key)} aria-current={active === key ? "page" : undefined}
       aria-label={count ? caption + " (" + count + ")" : caption} title={caption}>

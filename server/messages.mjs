@@ -1,3 +1,4 @@
+import { recordActivity } from "./student-history.mjs";
 import { validEmail } from "./mail-notifications.mjs";
 
 function json(response, status, data) {
@@ -64,6 +65,7 @@ export async function handleMessages(request, response, url, user, pool, { readB
     }
     const [result] = await connection.execute("INSERT INTO messages (sender_id, recipient_id, body, client_token) VALUES (?, ?, ?, ?)", [user.id, recipientId, message, token]);
     messageId = result.insertId;
+    if (user.role === "student") await recordActivity(connection, user.id, "message", { messageId });
     if (user.role === "admin" && emailAvailable) await connection.execute("INSERT INTO message_email_notifications (message_id,student_id,recipient) VALUES (?,?,?)", [messageId, targetId, email]);
     await connection.commit();
   } catch (error) {

@@ -1,3 +1,5 @@
+import { recordActivity, transaction } from "./student-history.mjs";
+
 const MAX_BYTES = 5 * 1024 * 1024;
 const metadataColumns = "id, user_id, kind, file_name, mime_type, byte_size, created_at";
 
@@ -109,7 +111,13 @@ export async function handleStudentDocuments(request, response, url, user, pool,
   if (kind === photoOnly && mime !== "image/jpeg" && mime !== "image/png") return error(415, "Допустимы JPG и PNG");
   const extensions = { "application/pdf": /\.pdf$/i, "image/png": /\.png$/i, "image/jpeg": /\.jpe?g$/i };
   if (!mime || !extensions[mime].test(name)) return error(415, "Допустимы PDF, JPG и PNG");
-  const [result] = await pool.execute(`INSERT INTO ${table} (user_id, kind, file_name, mime_type, byte_size, file_data) VALUES (?, ?, ?, ?, ?, ?)`, [studentId, kind, name, mime, data.length, data]);
+  const result = await transaction(pool, async connection => {
+    const [insert] = await connection.execute(`INSERT INTO ${table} (user_id, kind, file_name, mime_type, byte_size, file_data) VALUES (?, ?, ?, ?, ?, ?)`, [studentId, kind, name, mime, data.length, data]);
+    if (user.role === "student") {
+      await recordActivity(connection, studentId, "document", { kind, fileId: insert.insertId, name });
+    }
+    return insert;
+  });
   json(response, 201, { id: result.insertId });
   return true;
 }

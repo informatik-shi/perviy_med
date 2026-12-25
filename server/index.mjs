@@ -1,3 +1,4 @@
+import { initStudentHistory, handleStudentHistory, transaction, recordActivity, changedFields } from "./student-history.mjs";
 import http from "node:http";
 import { promisify } from "node:util";
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
@@ -128,6 +129,7 @@ async function route(request, response) {
 
     const user = await currentUser(request);
     if (!user) return authError(response);
+    if (await handleStudentHistory(request, response, url, user, pool, body)) return;
     if (await handleAnnouncements(request, response, url, user, pool, body)) return;
     if (await handlePaymentDocuments(request, response, url, user, pool)) return;
     if (await handleMigrationDocuments(request, response, url, user, pool)) return;
@@ -196,7 +198,13 @@ async function route(request, response) {
       const studentDate = user.role === "student" ? cleanDate(payload.studentDate) : undefined;
       const adminDate = user.role === "admin" ? cleanDate(payload.adminDate) : undefined;
       if (user.role === "student") {
-        await pool.execute("INSERT INTO progress (user_id, track, step_index, completed, answer, student_date) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE completed = VALUES(completed), answer = VALUES(answer), student_date = VALUES(student_date), updated_at = CURRENT_TIMESTAMP", [targetId, track, stepIndex, completed, answer, studentDate]);
+        await transaction(pool, async connection => {
+          await connection.execute("SELECT id FROM users WHERE id=? FOR UPDATE", [targetId]);
+          const [old] = await connection.execute("SELECT completed, answer, DATE_FORMAT(student_date, '%Y-%m-%d') AS studentDate FROM progress WHERE user_id=? AND track=? AND step_index=? FOR UPDATE", [targetId, track, stepIndex]);
+          const changes = changedFields(old[0] || { completed: 0 }, { completed, answer, studentDate });
+          await connection.execute("INSERT INTO progress (user_id, track, step_index, completed, answer, student_date) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE completed = VALUES(completed), answer = VALUES(answer), student_date = VALUES(student_date), updated_at = CURRENT_TIMESTAMP", [targetId, track, stepIndex, completed, answer, studentDate]);
+          if (changes.length) await recordActivity(connection, targetId, "progress", { track, step: stepIndex, changes });
+        });
       } else {
         await pool.execute("INSERT INTO progress (user_id, track, step_index, admin_completed, admin_date) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE admin_completed = VALUES(admin_completed), admin_date = VALUES(admin_date), updated_at = CURRENT_TIMESTAMP", [targetId, track, stepIndex, adminCompleted, adminDate]);
       }
@@ -220,14 +228,16 @@ async function route(request, response) {
           profile.email = String(profile.email).trim();
           if (profile.email && !validEmail(profile.email)) return sendJson(response, 400, { error: "Укажите корректный email" });
         }
-        const connection = await pool.getConnection();
-        try {
-          await connection.beginTransaction();
+        await transaction(pool, async connection => {
+          const [[student]] = await connection.execute("SELECT email FROM users WHERE id=? FOR UPDATE", [targetId]);
+          const [old] = await connection.execute("SELECT data FROM profiles WHERE user_id=? FOR UPDATE", [targetId]);
+          const previous = old[0]?.data || {};
+          const priorEmail = previous.email ?? student.email ?? "";
+          const changes = changedFields({ ...previous, email: priorEmail }, { ...profile, email: profile.email ?? student.email ?? "" });
           await connection.execute("INSERT INTO profiles (user_id, data) VALUES (?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data), updated_at = CURRENT_TIMESTAMP", [targetId, JSON.stringify(profile)]);
           if (profile.email != null) await connection.execute("UPDATE users SET email=? WHERE id=?", [profile.email || null, targetId]);
-          await connection.commit();
-        } catch (error) { await connection.rollback(); throw error; }
-        finally { connection.release(); }
+          if (changes.length) await recordActivity(connection, targetId, "profile", { changes });
+        });
         return sendJson(response, 200, { ok: true });
       }
     }
@@ -247,5 +257,6 @@ await initServicesDocuments(pool);
 await initMedicalDocuments(pool);
 await initMessageNotifications(pool);
 await initAnnouncements(pool);
+await initStudentHistory(pool);
 startNotificationWorker(pool, notificationMailer);
 http.createServer((request, response) => route(request, response)).listen(port, "0.0.0.0", () => console.log(`API listening on http://0.0.0.0:${port}`));

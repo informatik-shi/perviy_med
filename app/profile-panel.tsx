@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { ActivityContext } from "./student-history";
+import { useContext, useEffect, useState } from "react";
 import { profileFields, russianSkills } from "./profile-fields";
 
 type Lang = "ru" | "en";
@@ -66,6 +67,11 @@ export function StudentProfilePanel({ lang, onSaved }: { lang: Lang; onSaved: (m
 
 export function ProfileSummary({ lang, profile: initialProfile = {}, studentId, expanded = false }: { lang: Lang; profile?: Profile; studentId?: number; expanded?: boolean }) {
   const [profile, setProfile] = useState<Profile>(initialProfile);
+  const history = useContext(ActivityContext);
+  function highlight(key: string) {
+    const event = history.find(item => item.kind === "profile" && item.payload.changes.some(change => change.key === key));
+    return event ? <span className="activity-flag">{event.unread ? text(lang, "Новое", "New") : text(lang, "Изменено в этот день", "Changed on this day")}</span> : null;
+  }
   const [loadError, setLoadError] = useState(false);
   useEffect(() => {
     if (!studentId) return;
@@ -80,8 +86,8 @@ export function ProfileSummary({ lang, profile: initialProfile = {}, studentId, 
   const answer = (value: unknown) => value === "yes" ? text(lang, "Да", "Yes") : value === "no" ? text(lang, "Нет", "No") : text(lang, "Не указано", "Not specified");
   return <details className="profile-summary" open={expanded}><summary>{text(lang, "Анкета студента", "Student questionnaire")}</summary>
     {loadError && <p className="login-error" role="alert">{text(lang, "Не удалось обновить анкету. Закройте и заново откройте карточку студента.", "Could not refresh the questionnaire. Close and reopen the student record.")}</p>}
-    <dl>{profileFields.map(([key, ru, en]) => <div key={key}><dt>{text(lang, ru, en)}</dt><dd>{String(profile[key] ?? "") || text(lang, "Не указано", "Not specified")}</dd></div>)}</dl>
-    <h3>{text(lang, "Ваш уровень русского языка", "What is your level of Russian?")}</h3><dl>{russianSkills.map(([key, ru, en]) => <div key={key}><dt>{text(lang, ru, en)}</dt><dd>{answer(profile[key])}</dd></div>)}</dl>
+    <dl>{profileFields.map(([key, ru, en]) => <div key={key}><dt>{text(lang, ru, en)} {highlight(key)}</dt><dd>{String(profile[key] ?? "") || text(lang, "Не указано", "Not specified")}</dd></div>)}</dl>
+    <h3>{text(lang, "Ваш уровень русского языка", "What is your level of Russian?")}</h3><dl>{russianSkills.map(([key, ru, en]) => <div key={key}><dt>{text(lang, ru, en)} {highlight(key)}</dt><dd>{answer(profile[key])}</dd></div>)}</dl>
     {profile.russianLevel != null && String(profile.russianLevel) && <p>{text(lang, "Ранее указанный уровень русского языка: ", "Previously stated Russian level: ")}{String(profile.russianLevel)}</p>}
   </details>;
 }

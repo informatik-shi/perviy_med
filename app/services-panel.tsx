@@ -1,5 +1,7 @@
 "use client";
 
+import { DocumentBadge } from "./student-history";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type Lang = "ru" | "en";
@@ -88,7 +90,7 @@ export function ServicesDocuments({ lang, studentId, category = "services" }: { 
     {notice && <p className="payment-success" role="status">{notice}</p>}
     {error && <p className="login-error" role="alert">{error}</p>}
     {studentId || exam ? <ul className="payment-file-list">{documents.map((doc) => <li key={doc.id}>
-      <div><strong>{documentTitle(doc.kind)}</strong><span>{doc.file_name}</span><small>{new Date(doc.created_at).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB")}</small></div>
+      <div><strong>{documentTitle(doc.kind)}</strong>{studentId && <DocumentBadge kind={doc.kind} id={doc.id} lang={lang} />}<span>{doc.file_name}</span><small>{new Date(doc.created_at).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB")}</small></div>
       <div className="payment-file-links"><a href={root + "/" + doc.id} target="_blank" rel="noopener noreferrer">{text(lang, "Просмотреть", "View")}</a><a href={root + "/" + doc.id + "?download=1"} download>{text(lang, "Скачать", "Download")}</a></div>
     </li>)}</ul> : documents.map((doc) => <p className="payment-file-help" key={doc.id}>{text(lang, "Прикреплено: ", "Attached: ")}{doc.file_name}</p>)}
     {studentId && !loading && !documents.length && <p className="payment-file-help">{medical ? text(lang, "Фото пока не загружено.", "No photo has been uploaded yet.") : text(lang, "СНИЛС пока не загружен.", "SNILS has not been uploaded yet.")}</p>}

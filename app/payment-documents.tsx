@@ -1,5 +1,7 @@
 "use client";
 
+import { DocumentBadge } from "./student-history";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type Lang = "ru" | "en";
@@ -117,7 +119,7 @@ export function PaymentDocuments({ lang, studentId, readOnly = false, category =
     {error && <p className="login-error" role="alert">{error}</p>}
     {loading ? <p role="status">{text(lang, "Загружаем документы…", "Loading documents…")}</p>
       : <ul className="payment-file-list">{documents.map((doc) => <li key={doc.id}>
-        <div><strong>{text(lang, ...documentNames[doc.kind])}</strong>
+        <div><strong>{text(lang, ...documentNames[doc.kind])}</strong>{studentId && <DocumentBadge kind={doc.kind} id={doc.id} lang={lang} />}
           <span>{doc.file_name}</span><small>{new Date(doc.created_at).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB")} · {Math.max(1, Math.ceil(doc.byte_size / 1024))} {text(lang, "КБ", "KB")}</small></div>
         <div className="payment-file-links"><a href={documentUrl(doc.id)} target="_blank" rel="noopener noreferrer">{text(lang, "Просмотреть", "View")}</a><a href={documentUrl(doc.id, true)} download>{text(lang, "Скачать", "Download")}</a></div>
       </li>)}</ul>}

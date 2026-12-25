@@ -10,6 +10,7 @@ import { DeanPanel } from "./dean-panel";
 import { InternetPanel } from "./internet-panel";
 import { ProfileSummary, StudentProfilePanel } from "./profile-panel";
 import { StaffNavigation, StaffDialog, StaffSearch, Icon, matchesStudent } from "./admin-controls";
+import { ActivityContext, ActivityLog, HistoryPanel, useHistoryBadges, useRecordHistory, type HistoryStudent } from "./student-history";
 import { ProfileOverview } from "./profile-overview";
 import { activeProgress, dateStepIds, isStepCompleted, isStepVerified, routeSteps, routeStorageSize, type Step, type RouteSection } from "./route-steps";
 import { MessagesInbox, MessagesPanel } from "./messages-panel";
@@ -20,7 +21,7 @@ type Role = "student" | "admin" | "viewer";
 type Lang = "ru" | "en";
 
 type TopicKey = Exclude<RouteSection, "profile">;
-type View = "route" | "profile" | "messages" | "notifications" | "admin" | TopicKey;
+type View = "history" | "route" | "profile" | "messages" | "notifications" | "admin" | TopicKey;
 const studentSections = [
   { key: "route", ru: "Мой маршрут", en: "My route", icon: "◎" },
   { key: "profile", ru: "Анкета", en: "Questionnaire", icon: "▤" },
@@ -53,6 +54,7 @@ function stepDetail(step: Step, lang: Lang) { return lang === "ru" ? step.detail
 function requestedSection(): View {
   if (typeof window === "undefined") return "route";
   const section = new URLSearchParams(window.location.search).get("section");
+  if (section === "history") return "history";
   return studentSections.some((item) => item.key === section) ? section as View : "route";
 }
 
@@ -191,7 +193,8 @@ function StudentRoute({ lang, track, completed, progress, dates, onToggle, onSav
   </div>;
 }
 
-function StudentDetailModal({ lang, student, readOnly, onClose, onOpenMessages, onChanged }: { lang: Lang; student: Student; readOnly: boolean; onClose: () => void; onOpenMessages: () => void; onChanged: () => void }) {
+type RecordPane = "progress" | "profile" | "documents" | "history";
+function StudentDetailModal({ lang, student, readOnly, onClose, onOpenMessages, onChanged, day, initialPane = "progress" }: { day?: string; initialPane?: RecordPane; lang: Lang; student: Student; readOnly: boolean; onClose: () => void; onOpenMessages: () => void; onChanged: () => void }) {
   const [rows, setRows] = useState<ProgressRow[]>([]);
   const [busyIndex, setBusyIndex] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -226,7 +229,13 @@ function StudentDetailModal({ lang, student, readOnly, onClose, onOpenMessages, 
     } catch { setRows(previousRows); setError(true); }
     finally { setBusyIndex(null); }
   }
-  const [pane, setPane] = useState<"progress" | "profile" | "documents">("progress");
+  const [pane, setPane] = useState<RecordPane>(initialPane);
+  const history = useRecordHistory(readOnly ? undefined : student.dbId, day, !day && pane === "history");
+  const events = history.events.filter(event => day || event.unread);
+  const unread = events.filter(item => item.unread);
+  const forPane = (key: RecordPane) => unread.filter(item => key === "history" || item.kind === (key === "documents" ? "document" : key));
+  const visibleUpdates = forPane(pane);
+  const highlightStage = (id: number) => events.find(event => event.kind === "progress" && event.payload.step === id && event.payload.track === student.track);
   const [pendingOnly, setPendingOnly] = useState(false);
   const pending = (id: number) => isStepCompleted(getRow(id)) && !isStepVerified(getRow(id));
   const pendingCount = routeSteps.filter(step => pending(step.id)).length;
@@ -236,14 +245,25 @@ function StudentDetailModal({ lang, student, readOnly, onClose, onOpenMessages, 
       <button className="modal-close" onClick={onClose} aria-label={label(lang, "Закрыть карточку", "Close record")}><Icon name="close" /></button>
     </header>
     <div className="record-contact">
-      <p>{student.id} · {student.country}{student.email && <span>{student.email}</span>}</p>
+      <p>{student.id}{student.country && ` · ${student.country}`}{student.email && <span>{student.email}</span>}</p>
       <button className="outline-button" onClick={onOpenMessages}><Icon name="messages" />{label(lang, "Чат", "Chat")}</button>
     </div>
     {readOnly && <span className="read-only-note">{label(lang, "Только просмотр", "View only")}</span>}
-    <div className="record-tabs">
-      {([["progress", "Этапы", "Stages"], ["profile", "Анкета", "Profile"], ["documents", "Документы", "Documents"]] as const).map(([key, ru, en]) =>
-        <button key={key} type="button" onClick={() => setPane(key)} aria-pressed={pane === key}>{label(lang, ru, en)}</button>)}
+    <ActivityContext.Provider value={events}>
+    <div className={readOnly ? "record-tabs" : "record-tabs with-history"}>
+      {([["progress", "Этапы", "Stages"], ["profile", "Анкета", "Profile"], ["documents", "Документы", "Documents"], ["history", "История", "History"]] as const).map(([key, ru, en]) => (key !== "history" || !readOnly) &&
+        <button key={key} type="button" onClick={() => setPane(key)} aria-pressed={pane === key}>{label(lang, ru, en)}{forPane(key).length > 0 && <span className="record-dot" aria-label={label(lang, "Есть обновления", "Updates available")} />}</button>)}
     </div>
+    {!readOnly && history.failed && <div role="alert" className="activity-note">{label(lang,"Не удалось обновить историю.", "Could not update history.")}<button className="outline-button" onClick={history.retry}>{label(lang, "Повторить", "Retry")}</button></div>}
+    {!readOnly && !history.failed && !history.ready && <p role="status">{label(lang, "Загружаем обновления…", "Loading updates…")}</p>}
+    {day && pane !== "history" && <p className="activity-context">{label(lang, "Показаны текущие данные. Выделены изменения за ", "Current data. Changes highlighted for ")}{day.split("-").reverse().join(".")}</p>}
+    {history.ready && visibleUpdates.length > 0 && <div className="activity-note">
+      <strong>{label(lang, "Новые действия", "New actions")} · {visibleUpdates.length}</strong>
+      <button type="button" className="outline-button" disabled={history.busy} onClick={() => void history.mark(visibleUpdates)}>
+        {label(lang, "Отметить просмотренным", "Mark reviewed")}
+      </button>
+    </div>}
+    {pane === "history" && !readOnly && history.ready && <ActivityLog lang={lang} events={history.events} />}
     {pane === "profile" && <ProfileSummary expanded lang={lang} profile={student.profile} studentId={student.dbId} />}
     {pane === "documents" && <div className="record-files">
       <PaymentDocuments key={student.dbId} lang={lang} studentId={student.dbId} readOnly={readOnly} />
@@ -260,18 +280,22 @@ function StudentDetailModal({ lang, student, readOnly, onClose, onOpenMessages, 
       const row = getRow(step.id);
       const studentChecked = isStepCompleted(row);
       const adminChecked = Boolean(row?.admin_completed);
-      return <div className={`stage-admin-row ${step.input === "date" ? "date-stage" : "check-only"}`} data-step-id={step.id} key={step.id}>
+      return <div className={`stage-admin-row ${step.input === "date" ? "date-stage" : "check-only"}${highlightStage(step.id) ? " stage-updated" : ""}`} data-step-id={step.id} key={step.id}>
         <div className="stage-index">{String(index + 1).padStart(2, "0")}</div>
-        <div className="stage-admin-copy"><details><summary>{stepTitle(step, lang)}</summary><small>{stepDescription(step, lang)}</small><small>{stepDetail(step, lang)}</small></details>{step.input !== "date" && <div className="student-mark"><span>{label(lang, "Выполнено студентом", "Completed by student")}</span><span className={`admin-check student-check ${studentChecked ? "checked" : ""}`} aria-label={label(lang, studentChecked ? "Студент выполнил этап" : "Студент не отметил выполнение", studentChecked ? "Student completed stage" : "Student has not marked completion")}>{studentChecked ? "✓" : "○"}</span></div>}</div>
+        <div className="stage-admin-copy">
+          {highlightStage(step.id) && <span className="activity-flag">{highlightStage(step.id)?.unread ? label(lang, "Новое", "New") : label(lang, "За этот день", "From this day")}</span>}
+          {row?.answer && <p className="stage-answer">{row.answer}</p>}
+          <details><summary>{stepTitle(step, lang)}</summary><small>{stepDescription(step, lang)}</small><small>{stepDetail(step, lang)}</small></details>{step.input !== "date" && <div className="student-mark"><span>{label(lang, "Выполнено студентом", "Completed by student")}</span><span className={`admin-check student-check ${studentChecked ? "checked" : ""}`} aria-label={label(lang, studentChecked ? "Студент выполнил этап" : "Студент не отметил выполнение", studentChecked ? "Student completed stage" : "Student has not marked completion")}>{studentChecked ? "✓" : "○"}</span></div>}</div>
         {step.input === "date" && <label className="date-control">{label(lang, "Дата", "Date")}<input type="date" aria-label={label(lang, `Дата: ${step.title}`, `Date: ${step.titleEn}`)} value={(row?.admin_date || row?.student_date)?.slice(0, 10) || ""} disabled={readOnly || loading || busyIndex !== null} onChange={(event) => void update(step.id, { adminDate: event.target.value })} /></label>}
         <label className="admin-verification"><span>{label(lang, "Проверено", "Verified")}</span><input type="checkbox" aria-label={label(lang, `Проверено: ${step.title}`, `Verified: ${step.titleEn}`)} checked={adminChecked} disabled={readOnly || loading || busyIndex !== null} onChange={(event) => void update(step.id, { adminCompleted: event.target.checked })} /></label>
       </div>;
     })}</div>
     </>}
+    </ActivityContext.Provider>
   </StaffDialog>;
 }
 
-function AdminDashboard({ lang, track, students, readOnly, onTrackChange, onExport, onRegister, onCreateViewer, onOpenMessages, onStudentChanged }: { lang: Lang; track: TrackKey; students: Student[]; readOnly: boolean; onTrackChange: (track: TrackKey) => void; onExport: () => void; onRegister: (student: Student & { password?: string }) => Promise<void>; onCreateViewer: (login: string, password: string, name: string) => Promise<void>; onOpenMessages: (student: Student) => void; onStudentChanged: () => void }) {
+function AdminDashboard({ lang, track, students, updated, readOnly, onTrackChange, onExport, onRegister, onCreateViewer, onOpenMessages, onStudentChanged }: { lang: Lang; track: TrackKey; students: Student[]; updated: Set<number>; readOnly: boolean; onTrackChange: (track: TrackKey) => void; onExport: () => void; onRegister: (student: Student & { password?: string }) => Promise<void>; onCreateViewer: (login: string, password: string, name: string) => Promise<void>; onOpenMessages: (student: Student) => void; onStudentChanged: () => void }) {
   const [registerOpen, setRegisterOpen] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [selected, setSelected] = useState<Student | null>(null);
@@ -354,7 +378,7 @@ function AdminDashboard({ lang, track, students, readOnly, onTrackChange, onExpo
               <td className="student-name">
                 <button type="button" className="student-cell" onClick={(event) => { event.stopPropagation(); setSelected(student); }}>
                   <span className="avatar table-avatar" aria-hidden="true">{initials(student.name)}</span>
-                  <span><strong>{student.name}</strong><small>{student.id} · {student.country}</small></span>
+                  <span><strong>{student.name}</strong>{updated.has(student.dbId || 0) && <span className="activity-flag">{label(lang, "Новое", "New")}</span>}<small>{student.id} · {student.country}</small></span>
                   <Icon name="next" />
                 </button>
               </td>
@@ -411,13 +435,18 @@ export default function Home() {
   const [toast, setToast] = useState("");
   const role = authUser?.role || "student";
   const [unread, setUnread] = useState(0);
+  const badges = useHistoryBadges(role === "admin" ? authUser?.id : undefined);
+  const [record, setRecord] = useState<{ student: Student; day?: string; pane: RecordPane } | null>(null);
+  const openHistory = (item: HistoryStudent, day?: string) => {
+    setRecord({ student: { dbId: item.user_id, id: item.student_id || item.login, name: item.full_name, country: item.country || "", track: item.track, login: item.login, email: item.email }, day, pane: day ? "history" : "profile" });
+  };
 
   function navigate(next: View) { setView(next); const url = new URL(window.location.href); url.searchParams.set("section", next); url.hash = ""; window.history.replaceState({}, "", url.pathname + url.search); }
   useLayoutEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); }, [view]);
   function changeLanguage(value: Lang) { setLang(value); if (typeof window !== "undefined") { const url = new URL(window.location.href); url.searchParams.set("lang", value); window.history.replaceState({}, "", url.pathname + url.search + url.hash); } }
   function notify(message: string) { setToast(message); window.setTimeout(() => setToast(""), 2600); }
   async function loadStudents() { const response = await fetch(`/api/students?track=${track}`, { credentials: "include" }); if (!response.ok) return; const payload = await response.json(); setStudents((payload.students || []).map((student: any) => ({ dbId: student.id, name: student.full_name, id: student.student_id, email: student.email, country: student.country, track: student.track, login: student.login, profile: student.profile, progress: student.progress }))); }
-  useEffect(() => { fetch("/api/auth/me", { credentials: "include" }).then(async (response) => { if (response.ok) { const payload = await response.json(); setAuthUser(payload.user); if (payload.user.track) setTrack(payload.user.track); } }).catch(() => setAuthError(label(lang, "Сервер авторизации недоступен", "Authentication server is unavailable"))).finally(() => setAuthChecked(true)); }, []);
+  useEffect(() => { fetch("/api/auth/me", { credentials: "include" }).then(async (response) => { if (response.ok) { const payload = await response.json(); setAuthUser(payload.user); if (payload.user.role === "student" && requestedSection() === "history") navigate("route"); if (payload.user.track) setTrack(payload.user.track); } }).catch(() => setAuthError(label(lang, "Сервер авторизации недоступен", "Authentication server is unavailable"))).finally(() => setAuthChecked(true)); }, []);
   useEffect(() => {
     if (!authUser || authUser.role !== "student") return;
     const controller = new AbortController();
@@ -454,8 +483,8 @@ export default function Home() {
     return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener("focus", onFocus); };
   }, [authUser, track]);
   useEffect(() => { if (authUser && (authUser.role === "admin" || authUser.role === "viewer")) void loadStudents(); }, [authUser, track]);
-  async function handleLogin(login: string, password: string) { setAuthBusy(true); setAuthError(""); try { const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ login, password }) }); const payload = await response.json(); if (!response.ok || !payload.user) throw new Error(payload.error || label(lang, "Не удалось войти", "Could not sign in")); setAuthUser(payload.user); if (payload.user.track) setTrack(payload.user.track); navigate(payload.user.role === "student" ? requestedSection() : (["messages", "notifications", "profile"].includes(requestedSection()) || (payload.user.role === "admin" && requestedSection() === "medicine") ? requestedSection() : "admin")); } catch (error) { setAuthError(error instanceof Error ? error.message : label(lang, "Не удалось войти", "Could not sign in")); } finally { setAuthBusy(false); } }
-  async function handleLogout() { await fetch("/api/auth/logout", { method: "POST", credentials: "include" }); setAuthUser(null); setAuthError(""); navigate("route"); }
+  async function handleLogin(login: string, password: string) { setAuthBusy(true); setAuthError(""); try { const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ login, password }) }); const payload = await response.json(); if (!response.ok || !payload.user) throw new Error(payload.error || label(lang, "Не удалось войти", "Could not sign in")); setAuthUser(payload.user); if (payload.user.track) setTrack(payload.user.track); navigate(payload.user.role === "student" ? (requestedSection() === "history" ? "route" : requestedSection()) : (["messages", "notifications", "profile"].includes(requestedSection()) || (payload.user.role === "admin" && ["medicine", "history"].includes(requestedSection())) ? requestedSection() : "admin")); } catch (error) { setAuthError(error instanceof Error ? error.message : label(lang, "Не удалось войти", "Could not sign in")); } finally { setAuthBusy(false); } }
+  async function handleLogout() { await fetch("/api/auth/logout", { method: "POST", credentials: "include" }); setAuthUser(null); setRecord(null); setMessageTarget(null); setAuthError(""); navigate("route"); }
   function updateCompleted(index: number, value: boolean) { setCompleted((current) => ({ ...current, [track]: current[track].map((item, itemIndex) => itemIndex === index ? value : item) })); }
   async function toggleStep(index: number) { if (dateStepIds.has(index)) return; const value = !completed[track][index]; updateCompleted(index, value); const response = await fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ track, stepIndex: index, completed: value, answer: answers[index] || "", studentDate: dates[index] || "" }) }); if (!response.ok) notify(label(lang, "Не удалось сохранить этап", "Could not save stage")); else notify(value ? label(lang, "Этап отмечен", "Stage marked") : label(lang, "Отметка снята", "Stage unmarked")); }
   async function saveStepField(index: number, field: "answer" | "studentDate", value: string) { const stageCompleted = dateStepIds.has(index) && field === "studentDate" ? Boolean(value || progressRows.find((row) => row.step_index === index)?.admin_date) : completed[track][index]; if (dateStepIds.has(index) && field === "studentDate") updateCompleted(index, stageCompleted); if (field === "answer") setAnswers((current) => ({ ...current, [index]: value })); else setDates((current) => ({ ...current, [index]: value })); await fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ track, stepIndex: index, completed: stageCompleted, answer: field === "answer" ? value : answers[index] || "", studentDate: field === "studentDate" ? value : dates[index] || "" }) }); }
@@ -466,10 +495,14 @@ export default function Home() {
   if (!authUser) return <LoginScreen lang={lang} onLangChange={changeLanguage} onLogin={handleLogin} error={authError} busy={authBusy} />;
   const activeCompleted = completed[track];
   const studentRows = progressRows;
+  const historyOpen = role === "admin" && view === "history";
   const medicalReview = role === "admin" && view === "medicine";
-  return <main className={`app-shell ${role === "student" ? "student-shell" : "staff-shell"}`}><aside className="sidebar"><div className="brand-lockup"><div className="brand-mark">П</div><div><strong>ПСПбГМУ</strong><span>{label(lang, "Подготовительное отделение", "Preparatory department")}</span></div></div><div className="side-label">{role === "student" ? label(lang, "ЛИЧНЫЙ КАБИНЕТ", "PERSONAL ACCOUNT") : label(lang, "ПАНЕЛЬ КОМИССИИ", "ADMISSIONS PANEL")}</div><nav className="nav-list" aria-label="Navigation">{role === "student" ? <>{studentSections.map((section) => <button key={section.key} className={`nav-item ${view === section.key ? "active" : ""}`} onClick={() => navigate(section.key)} aria-current={view === section.key ? "page" : undefined} title={label(lang, section.ru, section.en)}><span className="nav-icon" aria-hidden="true">{section.icon}</span><span className="nav-text">{label(lang, section.ru, section.en)}</span></button>)}</> : <StaffNavigation lang={lang} readOnly={role === "viewer"} navigate={navigate} view={view} unread={unread} />}</nav><button className="nav-item sidebar-logout" onClick={() => void handleLogout()}><span className="nav-icon">↪</span>{label(lang, "Выйти", "Sign out")}</button><div className="sidebar-bottom"><div className="side-help"><span className="help-icon">?</span><div><strong>{label(lang, "Нужна помощь?", "Need help?")}</strong><span>{label(lang, "Напишите в сообщения", "Open messages")}</span></div></div><div className="side-profile"><div className="avatar small">{initials(authUser.name)}</div><div><strong>{authUser.name}</strong><span>{role === "admin" ? label(lang, "Администратор", "Administrator") : role === "viewer" ? label(lang, "Наблюдатель", "Viewer") : label(lang, "Студент", "Student")}</span></div></div></div></aside><section className="workspace"><header className="topbar">
+  return <main className={`app-shell ${role === "student" ? "student-shell" : "staff-shell"}`}><aside className="sidebar"><div className="brand-lockup"><div className="brand-mark">П</div><div><strong>ПСПбГМУ</strong><span>{label(lang, "Подготовительное отделение", "Preparatory department")}</span></div></div><div className="side-label">{role === "student" ? label(lang, "ЛИЧНЫЙ КАБИНЕТ", "PERSONAL ACCOUNT") : label(lang, "ПАНЕЛЬ КОМИССИИ", "ADMISSIONS PANEL")}</div><nav className="nav-list" aria-label="Navigation">{role === "student" ? <>{studentSections.map((section) => <button key={section.key} className={`nav-item ${view === section.key ? "active" : ""}`} onClick={() => navigate(section.key)} aria-current={view === section.key ? "page" : undefined} title={label(lang, section.ru, section.en)}><span className="nav-icon" aria-hidden="true">{section.icon}</span><span className="nav-text">{label(lang, section.ru, section.en)}</span></button>)}</> : <StaffNavigation lang={lang} readOnly={role === "viewer"} navigate={navigate} view={view} unread={unread} updates={badges.reduce((n, item) => n + Number(item.days), 0)} />}</nav><button className="nav-item sidebar-logout" onClick={() => void handleLogout()}><span className="nav-icon">↪</span>{label(lang, "Выйти", "Sign out")}</button><div className="sidebar-bottom"><div className="side-help"><span className="help-icon">?</span><div><strong>{label(lang, "Нужна помощь?", "Need help?")}</strong><span>{label(lang, "Напишите в сообщения", "Open messages")}</span></div></div><div className="side-profile"><div className="avatar small">{initials(authUser.name)}</div><div><strong>{authUser.name}</strong><span>{role === "admin" ? label(lang, "Администратор", "Administrator") : role === "viewer" ? label(lang, "Наблюдатель", "Viewer") : label(lang, "Студент", "Student")}</span></div></div></div></aside><section className="workspace"><header className="topbar">
       {role !== "student" && <div className="staff-brand"><div className="brand-mark">П</div><div><strong>ПСПбГМУ</strong><small>{role === "viewer" ? label(lang, "Просмотр", "View only") : label(lang, "Администратор", "Administrator")}</small></div></div>}
       <div className="breadcrumbs"><span>{label(lang, "ПОДГОТОВИТЕЛЬНОЕ ОТДЕЛЕНИЕ", "PREPARATORY DEPARTMENT")}</span><b>/</b><strong>{role === "student" ? label(lang, "ЛИЧНЫЙ КАБИНЕТ", "PERSONAL ACCOUNT") : label(lang, "ПАНЕЛЬ КОМИССИИ", "ADMISSIONS PANEL")}</strong></div><div className="top-actions"><CommunicationStatus onUnread={role === "student" ? undefined : setUnread} key={authUser.id} lang={lang} role={role} view={view} onMessages={() => navigate("messages")} onNotifications={() => navigate("notifications")} /><LanguageSwitch lang={lang} onChange={changeLanguage} /><span className="role-badge">{role === "admin" ? label(lang, "Администратор", "Administrator") : role === "viewer" ? label(lang, "Только просмотр", "View only") : label(lang, "Студент", "Student")}</span><div className="top-profile"><div className="avatar">{initials(authUser.name)}</div><div><strong>{authUser.name}</strong><span>{authUser.login}</span></div><button className="logout-button" aria-label={label(lang, "Выйти", "Sign out")} onClick={() => void handleLogout()}>{role !== "student" && <Icon name="exit" />}<span>{label(lang, "Выйти", "Sign out")}</span></button></div></div></header>{view === "notifications" && <NotificationsPage key={authUser.id} lang={lang} role={role} />}{role === "student" && view === "route" && <StudentRoute lang={lang} track={track} completed={activeCompleted} progress={studentRows} dates={dates} onToggle={(index) => void toggleStep(index)} onSaveField={(index, field, value) => void saveStepField(index, field, value)} onOpenMessages={() => { navigate("messages"); setMessageTarget(null); }} onOpenProfile={() => navigate("profile")} onOpenSection={navigate} />}{role === "student" && (view === "internet" || view === "dean" || view === "medicine" || view === "services" || view === "migration" || view === "payment") && <StudentTopicPanel section={view} lang={lang} completed={activeCompleted} answers={answers} dates={dates} onToggle={(index) => void toggleStep(index)} onSaveField={(index, field, value) => void saveStepField(index, field, value)} onOpenMessages={() => navigate("messages")} />}{role === "student" && view === "profile" && <div className="content"><StudentProfilePanel lang={lang} onSaved={notify} /></div>}{role === "student" && view === "messages" && <div className="content"><MessagesPanel lang={lang} studentId={authUser.id} studentName={authUser.name} readOnly={false} onClose={() => navigate("route")} /></div>}
+    {historyOpen && <HistoryPanel lang={lang} onOpen={openHistory} revision={badges.map(b => b.latest).join(",")} />}
+    {record && role === "admin" && <StudentDetailModal student={record.student} day={record.day} initialPane={record.pane} lang={lang}
+      readOnly={false} onClose={() => setRecord(null)} onChanged={() => void loadStudents()} onOpenMessages={() => setMessageTarget(record.student)} />}
     {medicalReview && <MedicalResultsPanel key={authUser.id} lang={lang} />}
-    {(role === "admin" || role === "viewer") && view === "profile" && <ProfileOverview lang={lang} />}{(role === "admin" || role === "viewer") && view === "messages" && <MessagesInbox lang={lang} readOnly={role === "viewer"} />}{(role === "admin" || role === "viewer") && (view !== "messages" && view !== "notifications" && view !== "profile" && !medicalReview) && <AdminDashboard lang={lang} track={track} students={students} readOnly={role === "viewer"} onTrackChange={setTrack} onExport={downloadCsv} onRegister={registerStudent} onCreateViewer={createViewer} onOpenMessages={(student) => { setMessageTarget(student); navigate("admin"); }} onStudentChanged={() => void loadStudents()} />}{messageTarget && (role === "admin" || role === "viewer") && <StaffDialog title={label(lang, "Сообщения", "Messages")} className="message-modal" onClose={() => setMessageTarget(null)}><MessagesPanel lang={lang} studentId={messageTarget.dbId || 0} studentName={messageTarget.name} staff readOnly={role === "viewer"} onClose={() => setMessageTarget(null)} /></StaffDialog>}</section>{toast && <div className="toast"><span>✓</span>{toast}</div>}</main>;
+    {(role === "admin" || role === "viewer") && view === "profile" && <ProfileOverview lang={lang} updated={new Set(badges.filter(item => item.profile).map(item => item.user_id))} onOpen={role === "admin" ? openHistory : undefined} />}{(role === "admin" || role === "viewer") && view === "messages" && <MessagesInbox lang={lang} readOnly={role === "viewer"} />}{(role === "admin" || role === "viewer") && (view !== "messages" && view !== "notifications" && view !== "profile" && !medicalReview && !historyOpen) && <AdminDashboard lang={lang} updated={new Set(badges.map(item => item.user_id))} track={track} students={students} readOnly={role === "viewer"} onTrackChange={setTrack} onExport={downloadCsv} onRegister={registerStudent} onCreateViewer={createViewer} onOpenMessages={(student) => { setMessageTarget(student); navigate("admin"); }} onStudentChanged={() => void loadStudents()} />}{messageTarget && (role === "admin" || role === "viewer") && <StaffDialog title={label(lang, "Сообщения", "Messages")} className="message-modal" onClose={() => setMessageTarget(null)}><MessagesPanel lang={lang} studentId={messageTarget.dbId || 0} studentName={messageTarget.name} staff readOnly={role === "viewer"} onClose={() => setMessageTarget(null)} /></StaffDialog>}</section>{toast && <div className="toast"><span>✓</span>{toast}</div>}</main>;
 }

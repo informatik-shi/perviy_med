@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { HistoryStudent } from "./student-history";
 import { matchesStudent, StaffSearch } from "./admin-controls";
 import { questionnaireCsv, type ProfileStudent } from "./profile-export";
 
@@ -16,7 +17,7 @@ async function fetchStudents(signal?: AbortSignal): Promise<ProfileStudent[]> {
   return payload.students;
 }
 
-export function ProfileOverview({ lang }: { lang: Lang }) {
+export function ProfileOverview({ lang, updated, onOpen }: { lang: Lang; updated: Set<number>; onOpen?: (item: HistoryStudent) => void }) {
   const [query, setQuery] = useState("");
   const [students, setStudents] = useState<ProfileStudent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,6 +56,10 @@ export function ProfileOverview({ lang }: { lang: Lang }) {
     finally { setExporting(false); }
   }
 
+  function nameCell(student: ProfileStudent) {
+    const name = <span><strong>{student.full_name}</strong>{updated.has(student.id) && <span className="activity-flag">{label(lang, "Новое", "New")}</span>}<small>{student.student_id || student.login}</small></span>;
+    return onOpen ? <button className="student-cell profile-open" type="button" onClick={() => onOpen({ ...student, user_id: student.id, student_id: student.student_id || student.login, country: student.country || "" })}>{name}<span aria-hidden="true">›</span></button> : <div className="student-cell">{name}</div>;
+  }
   const filtered = students.filter(student => matchesStudent(query, student.full_name, student.student_id, student.login, value(student, "email"), student.email, value(student, "parentEmail1"), value(student, "parentEmail2")));
   const headings = [label(lang, "Студент", "Student"), label(lang, "Формат", "Format"), label(lang, "Страна", "Country"), label(lang, "Email студента", "Student email"), label(lang, "Email родителя 1", "Parent 1 email"), label(lang, "Email родителя 2", "Parent 2 email")];
   return <div className="admin-content questionnaire-content">
@@ -72,7 +77,7 @@ export function ProfileOverview({ lang }: { lang: Lang }) {
       <div className="admin-table-wrap"><table className="admin-table questionnaire-table"><thead><tr>
         {headings.map((heading) => <th scope="col" key={heading}>{heading}</th>)}
       </tr></thead><tbody>{filtered.map((student) => <tr key={student.id}>
-        <td><div className="student-cell"><div><strong>{student.full_name}</strong><small>{student.student_id || student.login}</small></div></div></td>
+        <td>{nameCell(student)}</td>
         {[student.track === "distance" ? label(lang, "Дистанционный", "Distance") : label(lang, "Очный", "On-site"),
           value(student, "homeCountry") || student.country, value(student, "email") || student.email,
           value(student, "parentEmail1"), value(student, "parentEmail2")].map((answer, index) =>
