@@ -530,6 +530,35 @@ button { cursor: pointer; }
   .communication-status { flex-wrap: wrap; }
   .announcement-card { padding: 15px; }
 }
+/* The next section must start below the entire student header, including wrapped controls. */
+.student-shell .topbar {
+  height: auto;
+  min-height: 69px;
+  padding-block: 10px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.student-shell .top-actions {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+}
+.student-shell .top-profile, .student-shell .top-profile > div { min-width: 0; overflow-wrap: anywhere; }
+.student-shell .top-profile .avatar { flex: none; }
+.student-shell .top-profile .logout-button { flex: none; }
+.student-shell .communication-button { min-height: 44px; }
+.student-shell .language-switch button { min-width: 40px; min-height: 38px; font-size: 12px; }
+@media (max-width: 1370px) {
+  .student-shell .breadcrumbs { display: none; }
+  .student-shell .top-actions { width: 100%; gap: 12px; }
+  .student-shell .top-profile { margin-left: auto; }
+}
+@media (max-width: 1100px) {
+  .student-shell .role-badge { display: none; }
+  .student-shell .top-actions { display: grid; grid-template-columns: auto auto minmax(0, 1fr); }
+  .student-shell .top-profile { max-width: 100%; }
+}
 @media (max-width: 830px) {
   .student-shell { display: block; }
   .student-shell .sidebar { position: sticky; z-index: 20; top: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; height: auto; min-height: 0; padding: 12px; }
@@ -540,11 +569,43 @@ button { cursor: pointer; }
   .student-shell .nav-list { display: flex; grid-column: 1 / -1; grid-row: 2; gap: 6px; width: 100%; margin: 0; padding: 3px 2px 7px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #718092 transparent; }
   .student-shell .nav-item, .student-shell .nav-item.active { flex: 0 0 auto; justify-content: flex-start; gap: 8px; width: auto; height: auto; min-height: 44px; padding: 10px 12px; font-size: 12px; }
   .student-shell .nav-text { white-space: nowrap; }
-  .student-shell .nav-icon { width: 21px; }
+  .student-shell .nav-icon { flex-basis: 21px; width: 21px; }
   .student-shell .sidebar-logout { grid-column: 2; grid-row: 1; margin: 0; }
   .student-shell .workspace { width: 100%; min-width: 0; }
-  .student-shell .topbar { position: static; }
+  .student-shell .topbar { position: static; min-height: 0; padding: 10px 14px; background: white; }
+  .student-shell .top-profile .logout-button { display: none; }
   .student-shell .top-actions .language-switch { display: flex; }
+  .student-shell .timeline-item { scroll-margin-top: 155px; }
+}
+@media (max-width: 700px) {
+  .student-shell .top-actions {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "profile language" "communication communication";
+    gap: 8px 12px;
+  }
+  .student-shell .top-profile { grid-area: profile; margin: 0; gap: 9px; }
+  .student-shell .top-profile > div:nth-child(2) { display: block; }
+  .student-shell .top-profile strong { font-size: 14px; line-height: 1.35; }
+  .student-shell .top-profile span:not(.chevron) { margin-top: 2px; font-size: 12px; color: #526679; }
+  .student-shell .top-actions .language-switch { grid-area: language; }
+  .student-shell .communication-status {
+    grid-area: communication;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .student-shell .communication-button {
+    min-width: 0;
+    padding: 6px 4px;
+    gap: 4px;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+  .student-shell .hero-row { display: block; }
+  .student-shell .hero-actions { margin-top: 16px; }
+}
+@media (max-height: 500px) and (max-width: 830px) {
+  .student-shell .sidebar { position: static; }
+  .student-shell .timeline-item { scroll-margin-top: 12px; }
 }
 @media (max-width: 640px) {
   .topic-stage-header { flex-direction: column; gap: 10px; }
