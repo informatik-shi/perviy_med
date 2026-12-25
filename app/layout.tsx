@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./admin.css";
 import "./history.css";
+import "./announcements.css";
 
 export const metadata: Metadata = {
   title: "Личный кабинет абитуриента · ПСПбГМУ",

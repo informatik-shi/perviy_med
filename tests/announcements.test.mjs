@@ -35,6 +35,31 @@ test("private conversations, targeted announcements and read tracking", { skip: 
       assert(recipients.students.some((item) => item.id === first.id));
       assert(!recipients.students.some((item) => [admin.id, viewer.id].includes(item.id)));
     });
+    await t.test("only the admin receives current route statuses and uploaded file types", async () => {
+      const endpoint = "/api/announcement-recipients";
+      for (const user of [first, viewer]) assert.equal((await request(user, endpoint)).status, 403);
+      assert.equal((await request(null, endpoint)).status, 401);
+      assert.equal((await post(admin, endpoint)).status, 405);
+      await pool.execute("UPDATE users SET country='India' WHERE id=?", [first.id]);
+      await pool.execute("INSERT INTO profiles (user_id,data) VALUES (?,?)", [second.id, JSON.stringify({ homeCountry: "Peru", phone: "private" })]);
+      await pool.execute("INSERT INTO progress (user_id, track, step_index, completed, admin_completed, answer) VALUES (?, 'onsite', 18, 1, 0, 'private'), (?, 'distance', 18, 1, 1, 'other'), (?, 'onsite', 18, 1, 1, 'private')", [first.id, first.id, second.id]);
+      for (const [table, kind] of [["migration", "visa"], ["migration", "visa"], ["migration", "ovir_certificate"], ["medical", "exam_results"], ["payment", "invoice"], ["payment", "receipt"], ["services", "snils"]]) {
+        await pool.execute(`INSERT INTO ${table}_documents (user_id,kind,file_name,mime_type,byte_size,file_data) VALUES (?,?,'private.png','image/png',1,'x')`, [first.id, kind]);
+      }
+      const { students } = await get(admin, endpoint);
+      assert(!students.some(item => item.id === admin.id || item.id === viewer.id));
+      const a = students.find(item => item.id === first.id), b = students.find(item => item.id === second.id);
+      assert.deepEqual(a.documents.sort(), ["exam_results", "ovir_certificate", "receipt", "snils", "visa"]);
+      assert.equal(a.country, "India");
+      assert.equal(a.steps.length, 1);
+      assert.equal(a.steps[0].admin_completed, 0);
+      assert.equal(b.steps[0].admin_completed, 1);
+      assert.deepEqual(b.documents, []);
+      assert.equal(b.country, "Peru");
+      assert.equal(b.profileSaved, 1);
+      assert.equal(a.profileSaved, 0);
+      assert(!JSON.stringify([a, b]).includes("private"));
+    });
     await t.test("questions, replies and unread summaries remain private", async () => {
       assert.equal((await post(first, "/api/messages", { message: "Как получить справку?" })).status, 201);
       const inbox = await get(admin, "/api/conversations");
@@ -87,12 +112,32 @@ test("private conversations, targeted announcements and read tracking", { skip: 
       assert.equal(Number(history.recipient_count), 2); assert.equal(Number(history.read_count), 1);
     });
     await t.test("invalid recipients and malformed content cannot create partial broadcasts", async () => {
-      for (const patch of [{ studentIds: [] }, { studentIds: [first.id, admin.id] }, { studentIds: [first.id, 999999999] }, { studentIds: [String(first.id)] }, { studentIds: [-1] }, { studentIds: Array(1001).fill(first.id) }, { title: " " }, { title: "x".repeat(191) }, { message: "x".repeat(10001) }, { message: " " }, { clientToken: "invalid" }]) {
+      for (const patch of [{ studentIds: [] }, { studentIds: [first.id, admin.id] }, { studentIds: [first.id, 999999999] }, { studentIds: [String(first.id)] }, { studentIds: [-1] }, { title: " " }, { title: "x".repeat(191) }, { message: "x".repeat(10001) }, { message: " " }, { clientToken: "invalid" }]) {
         assert.equal((await post(admin, "/api/announcements", { ...payload, clientToken: randomBytes(16).toString("hex"), ...patch })).status, 400);
       }
       const [rows] = await pool.execute("SELECT id FROM announcements WHERE sender_id=?", [admin.id]); assert.equal(rows.length, 1);
       assert.equal((await request(first, "/api/announcements?before=bad")).status, 400);
       assert.equal((await request(first, "/api/announcements", { method: "DELETE" })).status, 405);
+    });
+    await t.test("one announcement reaches over 1000 distinct students atomically", async () => {
+      const prefix = "qa-notice-bulk-" + randomBytes(10).toString("hex") + "-";
+      const names = Array.from({ length: 1001 }, (_, i) => prefix + i);
+      try {
+        await pool.query("INSERT INTO users (login,password_hash,role,full_name,student_id,track) VALUES ?", [names.map(name => [name, "test-only", "student", name, name, "onsite"])]);
+        const [created] = await pool.query("SELECT id FROM users WHERE login IN (?)", [names]);
+        const studentIds = created.map(row => row.id);
+        const bulk = { ...payload, studentIds, clientToken: randomBytes(16).toString("hex") };
+        assert.equal((await post(admin, "/api/announcements", { ...bulk, studentIds: [...studentIds, Number.MAX_SAFE_INTEGER] })).status, 400);
+        const sent = await post(admin, "/api/announcements", bulk);
+        assert.equal(sent.status, 201);
+        const result = await sent.json();
+        assert.equal(result.recipientCount, 1001);
+        assert.equal((await post(admin, "/api/announcements", bulk)).status, 200);
+        const [[count]] = await pool.execute("SELECT COUNT(*) AS n FROM announcement_recipients WHERE announcement_id=?", [result.id]);
+        assert.equal(count.n, 1001);
+      } finally {
+        await pool.query("DELETE FROM users WHERE login IN (?) AND password_hash='test-only'", [names]);
+      }
     });
   } finally {
     for (const id of users) await pool.execute("DELETE FROM users WHERE id=? AND login LIKE 'qa-notice-%'", [id]);

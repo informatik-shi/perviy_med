@@ -63,6 +63,28 @@ test("migration documents and planned arrival", { skip: process.env.PAYMENT_TEST
         assert.deepEqual(Buffer.from(await registration.arrayBuffer()), png);
       }
     });
+    await t.test("OVIR certificate is a separate document with an accessible admin history entry", async () => {
+      const kind = "ovir_certificate";
+      const certificate = await upload(student, kind);
+      assert.equal(certificate.status, 201);
+      const { id } = await certificate.json();
+      const { documents } = await (await request(admin, "/api/migration-documents?studentId=" + student.id)).json();
+      assert.equal(documents.find(doc => doc.id === id)?.kind, kind);
+      assert.equal(documents.find(doc => doc.id === registrationId)?.kind, "registration");
+      const { events } = await (await request(admin, "/api/student-history/events?studentId=" + student.id)).json();
+      assert.equal(events[0].kind, "document");
+      assert.equal(events[0].unread, 1);
+      assert.deepEqual(events[0].payload, { kind, fileId: id, name: kind + ".png" });
+      const path = "/api/migration-documents/" + id;
+      for (const suffix of ["", "?download=1"]) {
+        const file = await request(admin, path + suffix);
+        assert.equal(file.status, 200);
+        assert.deepEqual(Buffer.from(await file.arrayBuffer()), png);
+        assert.equal((await request(other, path + suffix)).status, 404);
+      }
+      assert.equal((await request(null, path)).status, 401);
+      for (const user of [admin, viewer, other]) assert.equal((await upload(user, kind, student.id)).status, 403);
+    });
     await t.test("other students cannot read or attach files for this student", async () => {
       assert.equal((await request(other, "/api/migration-documents/" + visaId)).status, 404);
       assert.equal((await request(other, "/api/migration-documents?studentId=" + student.id)).status, 403);

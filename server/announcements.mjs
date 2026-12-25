@@ -23,15 +23,47 @@ export async function initAnnouncements(pool) {
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
 }
 
+// One roster snapshot for the composer. Never send file contents, answers or medical dates.
+async function announcementRecipients(pool) {
+  const [students] = await pool.query(`SELECT u.id, u.full_name, u.student_id, u.login, u.track,
+      COALESCE(NULLIF(TRIM(u.country), ''), TRIM(p.data->>'$.homeCountry'), '') AS country,
+      p.user_id IS NOT NULL AS profileSaved,
+      COALESCE(files.kinds, JSON_ARRAY()) AS documents,
+      COALESCE(route.steps, JSON_ARRAY()) AS steps
+    FROM users u
+    LEFT JOIN profiles p ON p.user_id=u.id
+    LEFT JOIN (
+      SELECT user_id, JSON_ARRAYAGG(kind) AS kinds FROM (
+        SELECT user_id, kind FROM migration_documents
+        UNION SELECT user_id, kind FROM medical_documents
+        UNION SELECT user_id, kind FROM services_documents
+        UNION SELECT user_id, kind FROM payment_documents WHERE kind='receipt'
+      ) uploads GROUP BY user_id
+    ) files ON files.user_id=u.id
+    LEFT JOIN (
+      SELECT user_id, track, JSON_ARRAYAGG(JSON_OBJECT(
+        'step_index',step_index,'completed',completed,'admin_completed',admin_completed,
+        'student_date',student_date IS NOT NULL,'admin_date',admin_date IS NOT NULL
+      )) AS steps FROM progress GROUP BY user_id, track
+    ) route ON route.user_id=u.id AND route.track=u.track
+    WHERE u.role='student' ORDER BY u.full_name, u.id`);
+  return students;
+}
+
 export async function handleAnnouncements(request, response, url, user, pool, readBody) {
   const readMatch = /^\/api\/announcements\/([1-9]\d*)\/read$/.exec(url.pathname);
-  if (!["/api/communication-summary", "/api/message-recipients", "/api/announcements"].includes(url.pathname) && !readMatch) return false;
+  if (!["/api/communication-summary", "/api/message-recipients", "/api/announcement-recipients", "/api/announcements"].includes(url.pathname) && !readMatch) return false;
   const done = (status, data) => {
     response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     response.end(JSON.stringify(data));
     return true;
   };
   const staff = ["admin", "viewer"].includes(user.role);
+  if (url.pathname === "/api/announcement-recipients") {
+    if (user.role !== "admin") return done(403, { error: "Недостаточно прав" });
+    if (request.method !== "GET") return done(405, { error: "Метод не поддерживается" });
+    return done(200, { students: await announcementRecipients(pool) });
+  }
   if (url.pathname === "/api/message-recipients") {
     if (!staff) return done(403, { error: "Недостаточно прав" });
     if (request.method !== "GET") return done(405, { error: "Метод не поддерживается" });
@@ -77,11 +109,10 @@ export async function handleAnnouncements(request, response, url, user, pool, re
   const token = typeof payload.clientToken === "string" ? payload.clientToken : "";
   if (!title || title.length > 190 || !message || message.length > 10000) return done(400, { error: "Укажите заголовок до 190 символов и текст до 10 000 символов" });
   if (!/^[a-z0-9-]{16,64}$/i.test(token)) return done(400, { error: "Некорректный идентификатор отправки" });
-  if (!Array.isArray(payload.studentIds) || !payload.studentIds.length || payload.studentIds.length > 1000 || payload.studentIds.some((id) => !Number.isSafeInteger(id) || id < 1)) return done(400, { error: "Выберите от 1 до 1000 студентов" });
+  if (!Array.isArray(payload.studentIds) || !payload.studentIds.length || payload.studentIds.some((id) => !Number.isSafeInteger(id) || id < 1)) return done(400, { error: "Выберите студентов из списка" });
   const ids = [...new Set(payload.studentIds)].sort((a, b) => a - b);
   const recipientsHash = createHash("sha256").update(JSON.stringify(ids)).digest("hex");
   const duplicateResult = (item) => item.title === title && item.body === message && item.recipients_hash === recipientsHash;
-  const placeholders = ids.map(() => "?").join(",");
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
@@ -90,13 +121,17 @@ export async function handleAnnouncements(request, response, url, user, pool, re
       await connection.rollback();
       return duplicateResult(existing[0]) ? done(200, { ok: true, id: existing[0].id, recipientCount: ids.length, duplicate: true }) : done(409, { error: "Эта отправка уже сохранена с другим текстом или получателями" });
     }
-    const [students] = await connection.execute(`SELECT id FROM users WHERE role='student' AND id IN (${placeholders}) FOR SHARE`, ids);
-    if (students.length !== ids.length) {
-      await connection.rollback();
-      return done(400, { error: "Некоторые получатели не найдены. Обновите список студентов" });
-    }
     const [result] = await connection.execute("INSERT INTO announcements (sender_id,title,body,client_token,recipients_hash) VALUES (?,?,?,?,?)", [user.id, title, message, token, recipientsHash]);
-    await connection.execute(`INSERT INTO announcement_recipients (announcement_id,student_id) VALUES ${ids.map(() => "(?,?)").join(",")}`, ids.flatMap((id) => [result.insertId, id]));
+    // Keep batches in one transaction so a missing student cancels the entire send.
+    for (let start = 0; start < ids.length; start += 500) {
+      const batch = ids.slice(start, start + 500);
+      const [students] = await connection.query("SELECT id FROM users WHERE role='student' AND id IN (?) FOR SHARE", [batch]);
+      if (students.length !== batch.length) {
+        await connection.rollback();
+        return done(400, { error: "Некоторые получатели не найдены. Обновите список студентов" });
+      }
+      await connection.query("INSERT INTO announcement_recipients (announcement_id,student_id) VALUES ?", [batch.map(id => [result.insertId, id])]);
+    }
     await connection.commit();
     return done(201, { ok: true, id: result.insertId, recipientCount: ids.length });
   } catch (error) {

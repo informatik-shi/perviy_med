@@ -5,7 +5,7 @@ import { DocumentBadge } from "./student-history";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type Lang = "ru" | "en";
-type MigrationKind = "visa" | "ticket" | "registration";
+type MigrationKind = "visa" | "ticket" | "registration" | "ovir_certificate";
 type DocumentKind = "invoice" | "receipt" | MigrationKind;
 type PaymentDocument = { id: number; kind: DocumentKind; file_name: string; byte_size: number; created_at: string };
 const text = (lang: Lang, ru: string, en: string) => lang === "ru" ? ru : en;
@@ -13,11 +13,13 @@ const documentNames: Record<DocumentKind, [string, string]> = {
   invoice: ["Квитанция", "Invoice"], receipt: ["Чек об оплате", "Payment receipt"],
   visa: ["Фото однократной визы", "Single-entry visa photo"], ticket: ["Билет на самолёт", "Flight ticket"],
   registration: ["Фото регистрации (уведомления о прибытии)", "Registration photo (arrival notification)"],
+  ovir_certificate: ["Справка из ОВИРа о подаче документов на годовую визу", "OVIR certificate for the one-year visa application"],
 };
 const migrationUploads: Record<MigrationKind, [string, string]> = {
   visa: ["Прикрепите фото однократной визы", "Attach a photo of your single-entry visa"],
   ticket: ["Прикрепите билет на самолет", "Attach your flight ticket"],
   registration: ["Прикрепите фото регистрации (уведомления о прибытии)", "Attach a photo of your registration (arrival notification)"],
+  ovir_certificate: ["Прикрепить справку из ОВИРа", "Attach OVIR certificate"],
 };
 
 export function PaymentDocuments({ lang, studentId, readOnly = false, category = "payment", migrationKind }: { lang: Lang; studentId?: number; readOnly?: boolean; category?: "payment" | "migration"; migrationKind?: MigrationKind }) {
@@ -29,7 +31,7 @@ export function PaymentDocuments({ lang, studentId, readOnly = false, category =
   const input = useRef<HTMLInputElement>(null);
   const uploadKind = useRef<DocumentKind>(migrationKind || "visa");
   const migration = category === "migration";
-  const title = text(lang, migration ? "Виза, авиабилет и регистрация" : "Квитанции и чеки", migration ? "Visa, flight ticket and registration" : "Invoices and receipts");
+  const title = text(lang, migration ? "Виза, авиабилет, регистрация и справка из ОВИРа" : "Квитанции и чеки", migration ? "Visa, flight ticket, registration and OVIR certificate" : "Invoices and receipts");
   const root = migration ? "/api/migration-documents" : "/api/payment-documents";
   const endpoint = studentId ? `${root}?studentId=${studentId}` : root;
   const documentUrl = (id: number, download = false) => `${root}/${id}${download ? "?download=1" : ""}`;
@@ -88,10 +90,11 @@ export function PaymentDocuments({ lang, studentId, readOnly = false, category =
 
   const invoice = documents.find((doc) => doc.kind === "invoice");
   if (migration && !studentId) {
-    const kinds: readonly MigrationKind[] = migrationKind ? [migrationKind] : ["visa", "ticket", "registration"];
+    const kinds = migrationKind ? [migrationKind] : Object.keys(migrationUploads) as MigrationKind[];
     return <div className="migration-upload">
       <input ref={input} type="file" accept=".pdf,.jpg,.jpeg,.png" hidden aria-label={text(lang, ...documentNames[migrationKind || "visa"])} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} />
       {kinds.map((kind) => <button key={kind} type="button" className="outline-button" disabled={busy || loading} onClick={() => { uploadKind.current = kind; input.current?.click(); }}>{text(lang, ...migrationUploads[kind])}</button>)}
+      {migrationKind === "ovir_certificate" && <p className="payment-file-help">{text(lang, "PDF, JPG или PNG · до 5 МБ", "PDF, JPG or PNG · up to 5 MB")}</p>}
       {notice && <p className="payment-success" role="status">{notice}</p>}
       {error && <p className="login-error" role="alert">{error}</p>}
       {!loading && documents.filter((doc) => !migrationKind || doc.kind === migrationKind).map((doc) => <p className="payment-file-help" key={doc.id}>{text(lang, "Прикреплено: ", "Attached: ")}{doc.file_name}</p>)}

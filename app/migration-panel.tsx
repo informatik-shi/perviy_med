@@ -47,6 +47,9 @@ export function MigrationPanel({ lang, arrivalDate, onArrivalDateChange }: {
         <li>{text(lang, "Госпошлина за многократную визу: 6000 руб., оплата в Сбербанке", "State fee for a multiple-entry visa: RUB 6,000, payable at Sberbank")}</li>
       </ul>
 
+      <p>{text(lang, "После подачи документов на годовую визу прикрепите справку из ОВИРа (кабинет 6).", "After submitting your application for a one-year visa, attach the certificate from OVIR (room 6).")}</p>
+      <MigrationDocuments lang={lang} kind="ovir_certificate" />
+
       <h3>{text(lang, "Срок действия паспорта", "Passport validity")}</h3>
       <p>{text(lang, "Для учебных виз — 1,5 года (18 месяцев).", "For student visas — 1.5 years (18 months).")}</p>
       <p>{text(lang, "Срок действия паспорта не должен истекать ранее чем через 18 месяцев с даты начала действия визы.", "Your passport must not expire earlier than 18 months after the visa’s start date.")}</p>

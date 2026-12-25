@@ -27,6 +27,7 @@ type Activity = { id: number; unread: number; occurred: string } & (
 
 const docs: Record<string, [string, string, string]> = {
   visa: ["migration", "Виза", "Visa"], ticket: ["migration", "Билет", "Ticket"], registration: ["migration", "Регистрация", "Registration"],
+  ovir_certificate: ["migration", "Справка из ОВИРа о подаче документов на годовую визу", "OVIR certificate for the one-year visa application"],
   receipt: ["payment", "Чек об оплате", "Payment receipt"], snils: ["services", "СНИЛС", "SNILS"],
   results: ["medical", "Дата получения результатов", "Collection date"], green_card: ["medical", "Зелёная карта", "Green card"],
   exam_results: ["medical", "Результаты обследования", "Examination results"], clearance: ["medical", "Допуск к занятиям", "Medical clearance"],

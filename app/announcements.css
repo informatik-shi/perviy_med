@@ -1,0 +1,59 @@
+.staff-shell .notifications-content,
+.staff-shell .announcement-composer,
+.staff-shell .announcement-composer fieldset { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.staff-shell .announcement-composer { gap: 20px; }
+.staff-shell .announcement-composer fieldset { gap: 14px; }
+.staff-shell .announcement-composer legend { font-size: 19px; line-height: 1.35; }
+.staff-shell .announcement-composer label { font-size: 14px; min-width: 0; align-content: end; }
+.staff-shell .announcement-composer :is(select, input, textarea) { max-width: 100%; }
+.audience-modes {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px;
+  padding: 4px; background: #eaf0f3; border-radius: 12px;
+}
+.audience-modes button {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 6px; padding: 8px; min-height: 46px; border-radius: 9px; color: #455d70;
+  background: transparent; font-size: 15px; font-weight: 600; line-height: 1.25;
+}
+.audience-modes button[aria-pressed=true] { background: white; color: var(--ink); box-shadow: 0 1px 5px #18394a24; }
+.audience-modes button span { padding: 3px 7px; background: #dce5eb; color: #354e64; font-size: 12px; border-radius: 12px; }
+.audience-modes button[aria-pressed=true] span { background: var(--ink); color: white; }
+.audience-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; font-size: 14px; }
+.audience-link { min-height: 44px; padding: 6px 0; background: transparent; color: #a43725; font-size: 14px; font-weight: 600; }
+.audience-link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.audience-filters, .audience-pair { display: grid; gap: 14px 16px; grid-template-columns: repeat(3, minmax(0,1fr)); align-items: end; }
+.audience-pair { grid-template-columns: minmax(0,1.8fr) minmax(0,1fr); margin: 8px 0 16px; }
+.audience-extra { border-block: 1px solid var(--line); }
+.audience-extra span { color: #a43725; }
+.audience-extra select { text-overflow: ellipsis; }
+.audience-help, .audience-empty, .audience-result p { font-size: 14px; color: var(--staff-muted); line-height: 1.5; margin: 0; }
+.audience-result, .audience-empty { padding: 10px 16px; border-radius: 10px; background: #edf6f1; }
+.audience-result :is(strong,summary) { color: #155344; }
+.announcement-composer .audience-summary { margin: 4px 0 8px; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
+.audience-empty { padding-block: 16px; background: #f1f5f8; }
+.staff-shell .announcement-composer .recipient-list { grid-template-columns: minmax(0,1fr); background: white; overscroll-behavior: contain; }
+.staff-shell .announcement-composer .recipient-item { align-content: center; }
+.staff-shell .announcement-composer div.recipient-item { cursor: auto; }
+.staff-shell .announcement-composer .recipient-item:has(input:checked) { background: #edf6f1; }
+.staff-shell .announcement-composer .recipient-item small { font-size: 13px; color: var(--staff-muted); }
+.staff-shell .announcement-write { padding-top: 2px; }
+.staff-shell .announcement-preview { min-width: 0; overflow-wrap: anywhere; scroll-margin-block: 80px; }
+.announcement-preview details { margin-bottom: 16px; }
+.staff-shell .announcement-composer .audience-check { justify-self: start; padding-inline: 24px; }
+@media (max-width: 1120px) {
+  .audience-filters { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 680px) {
+  .staff-shell .announcement-composer { padding: 16px; }
+  .staff-shell .announcement-composer fieldset { gap: 10px; }
+  .audience-filters, .audience-pair { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .audience-modes { gap: 2px; padding: 3px; }
+  .audience-modes button { font-size: 13px; padding: 7px 3px; gap: 4px; }
+  .audience-modes button span { display: none; }
+  .staff-shell .announcement-composer :is(.audience-check, .notification-actions button) { width: 100%; padding-inline: 8px; }
+  .audience-result, .audience-empty { padding: 10px; }
+}
+@media (max-width: 360px) {
+  .audience-modes button { font-size: 12px; }
+  .staff-shell .announcement-composer { padding-inline: 12px; }
+}
