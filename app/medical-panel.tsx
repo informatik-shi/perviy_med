@@ -8,8 +8,10 @@ const text = (lang: Lang, ru: string, en: string) => lang === "ru" ? ru : en;
 export function MedicalPanel({ lang }: { lang: Lang }) {
   return <div className="migration-panels">
     <section className="page-panel" aria-label={text(lang, "Миграционный центр", "Migration centre")}>
-      <h2 className="medical-centre-title">{text(lang, "Миграционный центр", "Migration centre")}</h2>
+      <h2>{text(lang, "МЕДИЦИНА", "HEALTHCARE")}</h2>
+      <h3 className="medical-centre-title">{text(lang, "Миграционный центр", "Migration centre")}</h3>
       <p className="medical-centre-title">{text(lang, "Санкт-Петербург, ул. Красного Текстильщика, д. 10–12, лит. В", "Saint Petersburg, 10–12 Krasnogo Tekstilshchika Street, building letter V")}</p>
+      <p><a className="location-link" href="https://yandex.ru/maps/-/CXvk5QOZ" target="_blank" rel="noopener noreferrer">{text(lang, "Миграционный центр на Яндекс Картах", "Migration centre in Yandex Maps")}</a></p>
 
       <h3>{text(lang, "Медицинское освидетельствование", "Medical examination")}</h3>
       <p>{text(lang, "По требованиям законодательства РФ — в течение 30 дней с даты въезда. С целью своевременной подготовки документов для многократной визы нужно пройти в ближайшие дни после приезда.", "Under Russian legislation, the examination must be completed within 30 days of entry. To prepare the documents for a multiple-entry visa in time, complete the examination within the first few days after arrival.")}</p>
@@ -21,7 +23,9 @@ export function MedicalPanel({ lang }: { lang: Lang }) {
       </ul>
       <p>{text(lang, "При первом приезде медицинское освидетельствование можно пройти до получения регистрации.", "On your first arrival, you can undergo the medical examination before obtaining registration.")}</p>
       <MedicalDocuments lang={lang} />
+      <MedicalDocuments lang={lang} kind="exam_results" />
       <p>{text(lang, "Получение зеленой карты по адресу ул. Красного Текстильщика 15А", "Collect your green card at 15A Krasnogo Tekstilshchika Street")}</p>
+      <p><a className="location-link" href="https://yandex.ru/maps/-/CXvkBOin" target="_blank" rel="noopener noreferrer">{text(lang, "Место получения зелёной карты на Яндекс Картах", "Green card collection point in Yandex Maps")}</a></p>
       <MedicalDocuments lang={lang} kind="green_card" />
 
       <h3>{text(lang, "Срок действия медицинских документов", "Validity of medical documents")}</h3>
@@ -69,7 +73,7 @@ export function MedicalPanel({ lang }: { lang: Lang }) {
       <h2>{text(lang, "Поликлиника университета", "University clinic")}</h2>
       <p>{text(lang, "Поликлиника с клинико-диагностическим центром ПСПбГМУ:", "Pavlov University outpatient clinic and clinical diagnostic centre:")}</p>
       <p>{text(lang, "Санкт-Петербург, ул. Льва Толстого, д. 6–8, корпус 5.", "Saint Petersburg, 6–8 Lva Tolstogo Street, building 5.")}</p>
-      <p><a href={"https://yandex.ru/maps/?text=" + encodeURIComponent("Санкт-Петербург, ул. Льва Толстого, д. 6–8, корпус 5")} target="_blank" rel="noopener noreferrer">{text(lang, "Открыть точку на Яндекс Картах", "Open location in Yandex Maps")}</a></p>
+      <p><a className="location-link" href="https://yandex.ru/maps/-/CXvkY45w" target="_blank" rel="noopener noreferrer">{text(lang, "Открыть точку на Яндекс Картах", "Open location in Yandex Maps")}</a></p>
       <h3>{text(lang, "Для посещения кабинета № 41 в поликлинике необходимо подготовить:", "To visit room 41 at the clinic, prepare:")}</h3>
       <ol className="migration-methods">
         <li>{text(lang, "Медицинские справки из Миграционного центра", "Medical certificates from the Migration Centre")}</li>

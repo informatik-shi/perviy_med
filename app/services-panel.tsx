@@ -6,7 +6,7 @@ type Lang = "ru" | "en";
 type SnilsDocument = { id: number; kind: string; file_name: string; created_at: string };
 const text = (lang: Lang, ru: string, en: string) => lang === "ru" ? ru : en;
 
-export function ServicesDocuments({ lang, studentId, category = "services" }: { lang: Lang; studentId?: number; category?: "services" | "medical" | "green-card" | "clinic-clearance" }) {
+export function ServicesDocuments({ lang, studentId, category = "services" }: { lang: Lang; studentId?: number; category?: "services" | "medical" | "green-card" | "clinic-clearance" | "exam-results" }) {
   const [documents, setDocuments] = useState<SnilsDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -16,9 +16,18 @@ export function ServicesDocuments({ lang, studentId, category = "services" }: { 
   const medical = category !== "services";
   const greenCard = category === "green-card";
   const clearance = category === "clinic-clearance";
-  const kind = medical ? (clearance ? "clearance" : greenCard ? "green_card" : "results") : "snils";
+  const exam = category === "exam-results";
+  const kind = exam ? "exam_results" : medical ? (clearance ? "clearance" : greenCard ? "green_card" : "results") : "snils";
   const root = medical ? "/api/medical-documents" : "/api/services-documents";
-  const documentTitle = (documentKind: string) => documentKind === "clearance" ? text(lang, "Допуск к занятиям от терапевта", "Medical clearance for classes from a general practitioner") : documentKind === "green_card" ? text(lang, "Зеленая карта", "Green card") : medical ? text(lang, "Результаты медицинского обследования", "Medical examination results") : text(lang, "СНИЛС", "SNILS");
+  function documentTitle(documentKind: string) {
+    switch (documentKind) {
+      case "exam_results": return text(lang, "Результаты обследования на ул. Красного Текстильщика, 10–12", "Examination results from 10–12 Krasnogo Tekstilshchika Street");
+      case "results": return text(lang, "Дата получения результатов обследования", "Examination results collection date");
+      case "clearance": return text(lang, "Допуск к занятиям от терапевта", "Medical clearance for classes from a general practitioner");
+      case "green_card": return text(lang, "Зеленая карта", "Green card");
+      default: return text(lang, "СНИЛС", "SNILS");
+    }
+  }
   const title = medical && studentId ? text(lang, "Медицинские документы", "Medical documents") : medical ? documentTitle(kind) : text(lang, "Документы СНИЛС", "SNILS documents");
   const endpoint = root + (studentId ? "?studentId=" + studentId : "");
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -38,8 +47,9 @@ export function ServicesDocuments({ lang, studentId, category = "services" }: { 
   async function upload(file: File) {
     setError(""); setNotice("");
     try {
-      if (!/\.(pdf|jpe?g|png)$/i.test(file.name) || !file.size || file.size > 5 * 1024 * 1024) {
-        setError(text(lang, "Выберите PDF, JPG или PNG размером до 5 МБ.", "Choose a PDF, JPG or PNG file up to 5 MB."));
+      const supported = exam ? /\.(jpe?g|png)$/i : /\.(pdf|jpe?g|png)$/i;
+      if (!supported.test(file.name) || !file.size || file.size > 5 * 1024 * 1024) {
+        setError(exam ? text(lang, "Выберите фото JPG или PNG размером до 5 МБ.", "Choose a JPG or PNG photo up to 5 MB.") : text(lang, "Выберите PDF, JPG или PNG размером до 5 МБ.", "Choose a PDF, JPG or PNG file up to 5 MB."));
         return;
       }
       setBusy(true);
@@ -49,7 +59,11 @@ export function ServicesDocuments({ lang, studentId, category = "services" }: { 
         body: file,
       });
       if (!response.ok) throw new Error("Upload failed");
-      await load();
+      try { await load(); }
+      catch {
+        setError(text(lang, "Файл сохранён. Обновите страницу, чтобы увидеть его в списке.", "File saved. Refresh the page to see it in the list."));
+        return;
+      }
       setNotice(clearance ? text(lang, "Допуск сохранён и доступен администратору.", "The medical clearance is saved and available to the administrator.") : medical ? text(lang, "Фото сохранено и доступно администратору.", "The photo is saved and available to the administrator.") : text(lang, "СНИЛС сохранён и доступен администратору.", "SNILS is saved and available to the administrator."));
     } catch {
       setError(medical ? text(lang, "Не удалось загрузить фото. Проверьте формат файла и соединение, затем перезагрузите страницу.", "Could not upload the photo. Check the file format and connection, then reload the page.") : text(lang, "Не удалось загрузить СНИЛС. Проверьте формат файла и соединение, затем перезагрузите страницу.", "Could not upload SNILS. Check the file format and connection, then reload the page."));
@@ -60,12 +74,17 @@ export function ServicesDocuments({ lang, studentId, category = "services" }: { 
   }
   return <section className={studentId ? "payment-documents" : "migration-upload"} aria-label={title}>
     {studentId ? <h2>{medical ? title : text(lang, "СНИЛС", "SNILS")}</h2> : <>
-      <input ref={input} type="file" accept=".pdf,.jpg,.jpeg,.png" hidden aria-label={medical ? title : text(lang, "Файл СНИЛС", "SNILS file")} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} />
-      <button type="button" className="outline-button" disabled={busy || loading} onClick={() => input.current?.click()}>{clearance ? documentTitle(kind) : greenCard ? text(lang, "Прикрепите фото зеленой карты", "Attach a photo of your green card") : medical ? text(lang, "Прикрепите фото с указанием даты получения результатов медицинского обследования", "Attach a photo showing the date for receiving your medical examination results") : text(lang, "Загрузить СНИЛС", "Upload SNILS")}</button>
+      <input ref={input} type="file" accept={exam ? "image/jpeg,image/png" : ".pdf,.jpg,.jpeg,.png"} hidden aria-label={medical ? title : text(lang, "Файл СНИЛС", "SNILS file")} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} />
+      {exam ? <>
+        <button type="button" className="primary-button exam-upload" disabled={busy || loading} onClick={() => input.current?.click()}>
+          {busy ? text(lang, "Загружаем фото…", "Uploading photo…") : text(lang, "Прикрепить фото результатов медицинского обследования в центре на ул. Красного Текстильщика, 10–12", "Attach a photo of your medical examination results from the centre at 10–12 Krasnogo Tekstilshchika Street")}
+        </button>
+        <p className="payment-file-help">{text(lang, "JPG или PNG до 5 МБ. Если страниц несколько, прикрепите каждую отдельно.", "JPG or PNG up to 5 MB. Upload each page separately.")}</p>
+      </> : <button type="button" className="outline-button" disabled={busy || loading} onClick={() => input.current?.click()}>{clearance ? documentTitle(kind) : greenCard ? text(lang, "Прикрепите фото зеленой карты", "Attach a photo of your green card") : medical ? text(lang, "Прикрепите фото с указанием даты получения результатов медицинского обследования", "Attach a photo showing the date for receiving your medical examination results") : text(lang, "Загрузить СНИЛС", "Upload SNILS")}</button>}
     </>}
     {notice && <p className="payment-success" role="status">{notice}</p>}
     {error && <p className="login-error" role="alert">{error}</p>}
-    {studentId ? <ul className="payment-file-list">{documents.map((doc) => <li key={doc.id}>
+    {studentId || exam ? <ul className="payment-file-list">{documents.map((doc) => <li key={doc.id}>
       <div><strong>{documentTitle(doc.kind)}</strong><span>{doc.file_name}</span><small>{new Date(doc.created_at).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB")}</small></div>
       <div className="payment-file-links"><a href={root + "/" + doc.id} target="_blank" rel="noopener noreferrer">{text(lang, "Просмотреть", "View")}</a><a href={root + "/" + doc.id + "?download=1"} download>{text(lang, "Скачать", "Download")}</a></div>
     </li>)}</ul> : documents.map((doc) => <p className="payment-file-help" key={doc.id}>{text(lang, "Прикреплено: ", "Attached: ")}{doc.file_name}</p>)}
@@ -73,8 +92,9 @@ export function ServicesDocuments({ lang, studentId, category = "services" }: { 
   </section>;
 }
 
-export function MedicalDocuments({ lang, studentId, kind = "results" }: { lang: Lang; studentId?: number; kind?: "results" | "green_card" | "clearance" }) {
-  return <ServicesDocuments lang={lang} studentId={studentId} category={kind === "clearance" ? "clinic-clearance" : kind === "green_card" ? "green-card" : "medical"} />;
+export function MedicalDocuments({ lang, studentId, kind = "results" }: { lang: Lang; studentId?: number; kind?: "results" | "exam_results" | "green_card" | "clearance" }) {
+  const categories = { results: "medical", exam_results: "exam-results", clearance: "clinic-clearance", green_card: "green-card" } as const;
+  return <ServicesDocuments lang={lang} studentId={studentId} category={categories[kind]} />;
 }
 
 export function ServicesPanel({ lang, phone, onPhoneChange }: { lang: Lang; phone: string; onPhoneChange: (phone: string) => void }) {

@@ -76,6 +76,42 @@ test("Medical examination documents", { skip: process.env.PAYMENT_TEST_LOCAL !==
         }
       }
     });
+    await t.test("exam photos are separate from collection dates and private to their owner and administrators", async () => {
+      const path = "/api/medical-documents/exam-results";
+      assert.equal((await request(null, path)).status, 401);
+      for (const user of [student, other, viewer]) assert.equal((await request(user, path)).status, 403);
+      const response = await upload(student, "exam_results");
+      assert.equal(response.status, 201);
+      const photoId = (await response.json()).id;
+      assert.equal((await upload(student, "exam_results")).status, 201);
+      assert.equal((await upload(other, "exam_results", student.id)).status, 403);
+      assert.equal((await upload(admin, "exam_results", student.id)).status, 403);
+      assert.equal((await upload(student, "exam_results", undefined, Buffer.from("bad image"))).status, 415);
+      assert.equal((await request(student, "/api/medical-documents?kind=exam_results", {
+        method: "POST", headers: { "X-File-Name": "result.pdf" }, body: "%PDF-1.3",
+      })).status, 415);
+      const list = await request(admin, path);
+      assert.equal(list.status, 200);
+      assert.match(list.headers.get("cache-control"), /no-store/);
+      const files = (await list.json()).documents.filter((doc) => doc.user_id === student.id);
+      assert.equal(files.length, 2);
+      assert.ok(files.every((doc) => doc.full_name && doc.uploaded_at > 0 && !("file_data" in doc)));
+      assert.equal(files.at(-1).id, photoId);
+      for (const user of [student, admin]) {
+        const view = await request(user, "/api/medical-documents/" + photoId);
+        assert.equal(view.status, 200);
+        assert.equal(view.headers.get("content-type"), "image/png");
+        assert.match(view.headers.get("content-disposition"), /^inline/);
+        assert.deepEqual(Buffer.from(await view.arrayBuffer()), png);
+        const result = await request(user, "/api/medical-documents?studentId=" + student.id);
+        assert.equal((await result.json()).documents.filter((d) => d.kind === "exam_results").length, 2);
+      }
+      for (const user of [other, viewer]) {
+        for (const suffix of ["", "?download=1"]) assert.equal((await request(user, "/api/medical-documents/" + photoId + suffix)).status, 404);
+      }
+      const visible = await request(viewer, "/api/medical-documents?studentId=" + student.id);
+      assert.equal((await visible.json()).documents.length, 6);
+    });
     await t.test("students cannot access each other's Medical results", async () => {
       for (const documentId of [id, greenCardId, clearanceId]) assert.equal((await request(other, "/api/medical-documents/" + documentId)).status, 404);
       assert.equal((await request(other, "/api/medical-documents?studentId=" + student.id)).status, 403);

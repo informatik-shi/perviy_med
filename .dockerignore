@@ -6,3 +6,5 @@ node_modules
 .vinext
 dist
 .next
+work
+outputs

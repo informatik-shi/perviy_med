@@ -8,6 +8,7 @@ import { initServicesDocuments, handleServicesDocuments } from "./services-docum
 import { initMedicalDocuments, handleMedicalDocuments } from "./medical-documents.mjs";
 import { createNotificationMailer, initMessageNotifications, startNotificationWorker, validEmail } from "./mail-notifications.mjs";
 import { handleMessages } from "./messages.mjs";
+import { initAnnouncements, handleAnnouncements } from "./announcements.mjs";
 
 const scrypt = promisify(scryptCallback);
 const port = Number(process.env.API_PORT || 4000);
@@ -127,6 +128,7 @@ async function route(request, response) {
 
     const user = await currentUser(request);
     if (!user) return authError(response);
+    if (await handleAnnouncements(request, response, url, user, pool, body)) return;
     if (await handlePaymentDocuments(request, response, url, user, pool)) return;
     if (await handleMigrationDocuments(request, response, url, user, pool)) return;
     if (await handleServicesDocuments(request, response, url, user, pool)) return;
@@ -244,5 +246,6 @@ await initMigrationDocuments(pool);
 await initServicesDocuments(pool);
 await initMedicalDocuments(pool);
 await initMessageNotifications(pool);
+await initAnnouncements(pool);
 startNotificationWorker(pool, notificationMailer);
 http.createServer((request, response) => route(request, response)).listen(port, "0.0.0.0", () => console.log(`API listening on http://0.0.0.0:${port}`));

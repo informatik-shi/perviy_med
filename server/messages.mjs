@@ -12,9 +12,10 @@ export async function handleMessages(request, response, url, user, pool, { readB
     if (!["admin", "viewer"].includes(user.role)) return done(403, { error: "Недостаточно прав" });
     if (request.method !== "GET") return done(405, { error: "Метод не поддерживается" });
     const [conversations] = await pool.query(`SELECT u.id, u.full_name, u.student_id, MAX(m.created_at) AS last_message_at,
+      (SELECT body FROM messages WHERE sender_id=u.id OR recipient_id=u.id ORDER BY id DESC LIMIT 1) AS last_message,
       SUM(CASE WHEN m.sender_id=u.id AND m.read_at IS NULL THEN 1 ELSE 0 END) AS unread_count
       FROM users u JOIN messages m ON m.sender_id=u.id OR m.recipient_id=u.id
-      WHERE u.role='student' GROUP BY u.id ORDER BY last_message_at DESC, u.id DESC`);
+      WHERE u.role='student' GROUP BY u.id ORDER BY SUM(CASE WHEN m.sender_id=u.id AND m.read_at IS NULL THEN 1 ELSE 0 END)>0 DESC, last_message_at DESC, u.id DESC`);
     return done(200, { conversations });
   }
   const payload = request.method === "POST" ? await readBody(request) : null;

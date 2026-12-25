@@ -55,16 +55,19 @@ export async function handlePaymentDocuments(request, response, url, user, pool)
 }
 
 // Configuration is supplied only by server modules, never by request parameters.
-export async function handleStudentDocuments(request, response, url, user, pool, { root, table, studentKinds, adminKinds }) {
+export async function handleStudentDocuments(request, response, url, user, pool, { root, table, studentKinds, adminKinds, hiddenFromViewer, photoOnly }) {
   if (url.pathname !== root && !url.pathname.startsWith(root + "/")) return false;
   const error = (status, message) => { json(response, status, { error: message }); return true; };
   if (!["admin", "viewer", "student"].includes(user.role)) return error(403, "Недостаточно прав");
+  const excludeKind = user.role === "viewer" && hiddenFromViewer;
+  const visibleSql = excludeKind ? " AND kind <> ?" : "";
+  const visibleParams = excludeKind ? [excludeKind] : [];
 
   if (url.pathname !== root) {
     if (request.method !== "GET") return error(405, "Метод не поддерживается");
     const id = url.pathname.slice(root.length + 1);
     if (!/^[1-9]\d*$/.test(id)) return error(404, "Документ не найден");
-    const [rows] = await pool.execute(`SELECT ${metadataColumns}, file_data FROM ${table} WHERE id = ?${user.role === "student" ? " AND user_id = ?" : ""}`, user.role === "student" ? [id, user.id] : [id]);
+    const [rows] = await pool.execute(`SELECT ${metadataColumns}, file_data FROM ${table} WHERE id = ?${user.role === "student" ? " AND user_id = ?" : ""}${visibleSql}`, user.role === "student" ? [id, user.id] : [id, ...visibleParams]);
     const doc = rows[0];
     if (!doc) return error(404, "Документ не найден");
     response.writeHead(200, {
@@ -87,7 +90,7 @@ export async function handleStudentDocuments(request, response, url, user, pool,
   if (!students.length) return error(404, "Студент не найден");
 
   if (request.method === "GET") {
-    const [documents] = await pool.execute(`SELECT ${metadataColumns} FROM ${table} WHERE user_id = ? ORDER BY created_at DESC, id DESC`, [studentId]);
+    const [documents] = await pool.execute(`SELECT ${metadataColumns} FROM ${table} WHERE user_id = ?${visibleSql} ORDER BY created_at DESC, id DESC`, [studentId, ...visibleParams]);
     json(response, 200, { documents });
     return true;
   }
@@ -103,6 +106,7 @@ export async function handleStudentDocuments(request, response, url, user, pool,
   try { data = await readUpload(request); }
   catch (err) { if (err.status) return error(err.status, err.message); throw err; }
   const mime = fileType(data);
+  if (kind === photoOnly && mime !== "image/jpeg" && mime !== "image/png") return error(415, "Допустимы JPG и PNG");
   const extensions = { "application/pdf": /\.pdf$/i, "image/png": /\.png$/i, "image/jpeg": /\.jpe?g$/i };
   if (!mime || !extensions[mime].test(name)) return error(415, "Допустимы PDF, JPG и PNG");
   const [result] = await pool.execute(`INSERT INTO ${table} (user_id, kind, file_name, mime_type, byte_size, file_data) VALUES (?, ?, ?, ?, ?, ?)`, [studentId, kind, name, mime, data.length, data]);
