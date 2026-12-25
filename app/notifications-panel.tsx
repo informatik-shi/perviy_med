@@ -42,8 +42,9 @@ function NotificationPrompt({ item, lang, onDismiss, onRead, onOpen }: { item: A
   </dialog>;
 }
 
-export function CommunicationStatus({ lang, role, view, onMessages, onNotifications }: { lang: Lang; role: Role; view: string; onMessages: () => void; onNotifications: () => void }) {
+export function CommunicationStatus({ lang, role, view, onMessages, onNotifications, onUnread }: { lang: Lang; role: Role; view: string; onUnread?: (count: number) => void; onMessages: () => void; onNotifications: () => void }) {
   const [summary, setSummary] = useState<Summary>({ unreadMessages: 0, latestMessageId: 0, unreadAnnouncements: 0, announcements: [] });
+  useEffect(() => { onUnread?.(summary.unreadMessages); }, [summary.unreadMessages, onUnread]);
   const [dismissed, setDismissed] = useState<number[]>([]);
   const [dismissedReply, setDismissedReply] = useState(0);
   const loadVersion = useRef(0);

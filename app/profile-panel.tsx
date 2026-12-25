@@ -64,7 +64,7 @@ export function StudentProfilePanel({ lang, onSaved }: { lang: Lang; onSaved: (m
   </section>;
 }
 
-export function ProfileSummary({ lang, profile: initialProfile = {}, studentId }: { lang: Lang; profile?: Profile; studentId?: number }) {
+export function ProfileSummary({ lang, profile: initialProfile = {}, studentId, expanded = false }: { lang: Lang; profile?: Profile; studentId?: number; expanded?: boolean }) {
   const [profile, setProfile] = useState<Profile>(initialProfile);
   const [loadError, setLoadError] = useState(false);
   useEffect(() => {
@@ -78,7 +78,7 @@ export function ProfileSummary({ lang, profile: initialProfile = {}, studentId }
     return () => controller.abort();
   }, [studentId]);
   const answer = (value: unknown) => value === "yes" ? text(lang, "Да", "Yes") : value === "no" ? text(lang, "Нет", "No") : text(lang, "Не указано", "Not specified");
-  return <details className="profile-summary"><summary>{text(lang, "Анкета студента", "Student questionnaire")}</summary>
+  return <details className="profile-summary" open={expanded}><summary>{text(lang, "Анкета студента", "Student questionnaire")}</summary>
     {loadError && <p className="login-error" role="alert">{text(lang, "Не удалось обновить анкету. Закройте и заново откройте карточку студента.", "Could not refresh the questionnaire. Close and reopen the student record.")}</p>}
     <dl>{profileFields.map(([key, ru, en]) => <div key={key}><dt>{text(lang, ru, en)}</dt><dd>{String(profile[key] ?? "") || text(lang, "Не указано", "Not specified")}</dd></div>)}</dl>
     <h3>{text(lang, "Ваш уровень русского языка", "What is your level of Russian?")}</h3><dl>{russianSkills.map(([key, ru, en]) => <div key={key}><dt>{text(lang, ru, en)}</dt><dd>{answer(profile[key])}</dd></div>)}</dl>

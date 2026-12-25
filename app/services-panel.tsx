@@ -72,15 +72,18 @@ export function ServicesDocuments({ lang, studentId, category = "services" }: { 
       if (input.current) input.current.value = "";
     }
   }
-  return <section className={studentId ? "payment-documents" : "migration-upload"} aria-label={title}>
+  return <section className={studentId ? "payment-documents" : medical ? "migration-upload medical-upload" : "migration-upload"} aria-label={title}>
     {studentId ? <h2>{medical ? title : text(lang, "СНИЛС", "SNILS")}</h2> : <>
       <input ref={input} type="file" accept={exam ? "image/jpeg,image/png" : ".pdf,.jpg,.jpeg,.png"} hidden aria-label={medical ? title : text(lang, "Файл СНИЛС", "SNILS file")} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} />
-      {exam ? <>
-        <button type="button" className="primary-button exam-upload" disabled={busy || loading} onClick={() => input.current?.click()}>
-          {busy ? text(lang, "Загружаем фото…", "Uploading photo…") : text(lang, "Прикрепить фото результатов медицинского обследования в центре на ул. Красного Текстильщика, 10–12", "Attach a photo of your medical examination results from the centre at 10–12 Krasnogo Tekstilshchika Street")}
-        </button>
-        <p className="payment-file-help">{text(lang, "JPG или PNG до 5 МБ. Если страниц несколько, прикрепите каждую отдельно.", "JPG or PNG up to 5 MB. Upload each page separately.")}</p>
-      </> : <button type="button" className="outline-button" disabled={busy || loading} onClick={() => input.current?.click()}>{clearance ? documentTitle(kind) : greenCard ? text(lang, "Прикрепите фото зеленой карты", "Attach a photo of your green card") : medical ? text(lang, "Прикрепите фото с указанием даты получения результатов медицинского обследования", "Attach a photo showing the date for receiving your medical examination results") : text(lang, "Загрузить СНИЛС", "Upload SNILS")}</button>}
+      <button type="button" className="outline-button" disabled={busy || loading} onClick={() => input.current?.click()}>
+        {busy ? text(lang, "Загружаем…", "Uploading…")
+          : exam ? text(lang, "Прикрепить фото результатов медицинского обследования в центре на ул. Красного Текстильщика, 10–12", "Attach a photo of your medical examination results from the centre at 10–12 Krasnogo Tekstilshchika Street")
+          : clearance ? documentTitle(kind)
+          : greenCard ? text(lang, "Прикрепить фото зелёной карты", "Attach a photo of your green card")
+          : medical ? text(lang, "Прикрепить фото с указанием даты получения результатов медицинского обследования", "Attach a photo showing the date for receiving your medical examination results")
+          : text(lang, "Загрузить СНИЛС", "Upload SNILS")}
+      </button>
+      {exam && <p className="payment-file-help">{text(lang, "JPG или PNG до 5 МБ. Если страниц несколько, прикрепите каждую отдельно.", "JPG or PNG up to 5 MB. Upload each page separately.")}</p>}
     </>}
     {notice && <p className="payment-success" role="status">{notice}</p>}
     {error && <p className="login-error" role="alert">{error}</p>}

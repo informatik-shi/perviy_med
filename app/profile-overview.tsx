@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { matchesStudent, StaffSearch } from "./admin-controls";
 import { questionnaireCsv, type ProfileStudent } from "./profile-export";
 
 type Lang = "ru" | "en";
@@ -16,6 +17,7 @@ async function fetchStudents(signal?: AbortSignal): Promise<ProfileStudent[]> {
 }
 
 export function ProfileOverview({ lang }: { lang: Lang }) {
+  const [query, setQuery] = useState("");
   const [students, setStudents] = useState<ProfileStudent[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -53,6 +55,8 @@ export function ProfileOverview({ lang }: { lang: Lang }) {
     finally { setExporting(false); }
   }
 
+  const filtered = students.filter(student => matchesStudent(query, student.full_name, student.student_id, student.login, value(student, "email"), student.email, value(student, "parentEmail1"), value(student, "parentEmail2")));
+  const headings = [label(lang, "Студент", "Student"), label(lang, "Формат", "Format"), label(lang, "Страна", "Country"), label(lang, "Email студента", "Student email"), label(lang, "Email родителя 1", "Parent 1 email"), label(lang, "Email родителя 2", "Parent 2 email")];
   return <div className="admin-content questionnaire-content">
     <section className="admin-hero">
       <div><p className="kicker">{label(lang, "Панель приёмной комиссии", "Admissions panel")}</p><h1>{label(lang, "Анкеты студентов", "Student questionnaires")}</h1><p className="hero-copy">{label(lang, "Общая таблица по всем студентам очного и дистанционного формата. В выгрузку входят все поля анкеты, контакты родителей и ответы о русском языке.", "One table for all on-site and distance students. The download includes every questionnaire field, parent contacts and answers about Russian.")}</p></div>
@@ -64,14 +68,16 @@ export function ProfileOverview({ lang }: { lang: Lang }) {
     {exportError && <p role="alert" className="login-error">{label(lang, "Не удалось скачать таблицу. Попробуйте ещё раз.", "Could not download the table. Please try again.")}</p>}
     {downloaded && <p role="status" className="payment-success">{label(lang, `Таблица подготовлена. Студентов: ${students.length}.`, `Table prepared. Students: ${students.length}.`)}</p>}
     {!loading && !loadError && <section className="admin-table-card panel">
-      <div className="section-heading compact"><h2>{label(lang, "Все студенты", "All students")} · {students.length}</h2></div>
+      <div className="staff-list-header"><h2>{label(lang, "Студенты", "Students")} <small aria-live="polite">{filtered.length}</small></h2><StaffSearch lang={lang} value={query} onChange={setQuery} /></div>
       <div className="admin-table-wrap"><table className="admin-table questionnaire-table"><thead><tr>
-        {[label(lang, "Студент", "Student"), label(lang, "Формат", "Format"), label(lang, "Страна", "Country"), label(lang, "Email студента", "Student email"), label(lang, "Email родителя 1", "Parent 1 email"), label(lang, "Email родителя 2", "Parent 2 email")].map((heading) => <th scope="col" key={heading}>{heading}</th>)}
-      </tr></thead><tbody>{students.map((student) => <tr key={student.id}>
+        {headings.map((heading) => <th scope="col" key={heading}>{heading}</th>)}
+      </tr></thead><tbody>{filtered.map((student) => <tr key={student.id}>
         <td><div className="student-cell"><div><strong>{student.full_name}</strong><small>{student.student_id || student.login}</small></div></div></td>
-        <td>{student.track === "distance" ? label(lang, "Дистанционный", "Distance") : label(lang, "Очный", "On-site")}</td>
-        <td>{value(student, "homeCountry") || student.country || "—"}</td><td>{value(student, "email") || student.email || "—"}</td><td>{value(student, "parentEmail1") || "—"}</td><td>{value(student, "parentEmail2") || "—"}</td>
-      </tr>)}</tbody></table>{students.length === 0 && <p className="empty-state">{label(lang, "Студенты ещё не зарегистрированы.", "No students registered yet.")}</p>}</div>
+        {[student.track === "distance" ? label(lang, "Дистанционный", "Distance") : label(lang, "Очный", "On-site"),
+          value(student, "homeCountry") || student.country, value(student, "email") || student.email,
+          value(student, "parentEmail1"), value(student, "parentEmail2")].map((answer, index) =>
+          <td key={headings[index + 1]}><span className="cell-caption">{headings[index + 1]}</span><span>{answer || "—"}</span></td>)}
+      </tr>)}</tbody></table>{filtered.length === 0 && students.length > 0 && <p className="empty-state">{label(lang, "Ничего не найдено.", "No matches.")}</p>}{students.length === 0 && <p className="empty-state">{label(lang, "Студенты ещё не зарегистрированы.", "No students registered yet.")}</p>}</div>
       <div className="admin-table-footer">{label(lang, "В скачиваемой таблице — все вопросы и ответы анкеты каждого студента, включая незаполненные анкеты.", "The download includes all questionnaire questions and answers for every student, including students with empty questionnaires.")}</div>
     </section>}
   </div>;
